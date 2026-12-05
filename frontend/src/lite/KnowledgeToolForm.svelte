@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { adapters, costs, geographies, integrations, statuses, types, type Category, type InputType, type ToolFields } from "./knowledge";
+  import { adapters, costs, geographies, integrations, statuses, types, type InputType, type ToolFields } from "./knowledge";
 
-  let { initial, categories, busy, bulk = false, changesOnly = false, onsave }: {
-    initial: ToolFields; categories: Category[]; busy: boolean; bulk?: boolean; changesOnly?: boolean;
+  let { initial, busy, bulk = false, changesOnly = false, onsave }: {
+    initial: ToolFields; busy: boolean; bulk?: boolean; changesOnly?: boolean;
     onsave: (changes: Partial<ToolFields>) => Promise<void>;
   } = $props();
   const seed = untrack(() => JSON.parse(JSON.stringify(initial)) as ToolFields);
@@ -21,8 +21,16 @@
     ["verification_note", "Fuente o nota de verificación"], ["notes", "Notas"],
   ] as const;
 
+  let problem = $state("");
+  let categoryMenu = $state<HTMLDetailsElement>();
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    problem = "";
+    if ((!bulk || selected.includes("input_types")) && !draft.input_types.length) {
+      problem = "Selecciona al menos una categoría.";
+      return;
+    }
     const next = $state.snapshot(draft);
     next.aliases = [...new Set(aliasText.split("\n").map(item => item.trim()).filter(Boolean))];
     next.url = next.url?.trim() || null;
@@ -46,15 +54,27 @@
   </div>
 {/snippet}
 
+<svelte:window onpointerdown={(event) => { if (categoryMenu?.open && !categoryMenu.contains(event.target as Node)) categoryMenu.open = false; }} />
+
 <form onsubmit={submit}>
   {#if bulk}<p>Marca únicamente los campos que quieres cambiar en todas las fichas seleccionadas. Los demás se conservan.</p>{/if}
+  {#if !bulk}<label class="field"><span>Nombre de la herramienta</span><input bind:value={draft.name} required maxlength="250" /></label>{/if}
   <div class="editor-grid">
-    {#if !bulk}<label class="field"><span>Nombre</span><input bind:value={draft.name} required maxlength="250" /></label>{/if}
-    {#snippet categoryInput()}<select bind:value={draft.category_id} required>
-      <option value="" disabled>Selecciona una categoría</option>
-      {#each categories as category (category.id)}<option value={category.id}>{category.name}</option>{/each}
-    </select>{/snippet}
-    {@render field("category_id", "Categoría", categoryInput)}
+    <div class="editor-field">
+      {#if bulk}<label class="inline"><input type="checkbox" value="input_types" bind:group={selected} /> Cambiar categoría</label>{/if}
+      <details class="multi" bind:this={categoryMenu} class:disabled={busy || (bulk && !selected.includes("input_types"))}>
+        <summary aria-label="Categoría">
+          <span class="multi-label">Categoría</span>
+          <span class="multi-value">{draft.input_types.length ? draft.input_types.map(id => types[id]).join(", ") : "Selecciona una o varias"}</span>
+        </summary>
+        <div class="multi-menu" role="group" aria-label="Categorías">
+          {#each Object.entries(types) as [id, label] (id)}
+            <label class="choice"><input type="checkbox" value={id} bind:group={draft.input_types} disabled={busy || (bulk && !selected.includes("input_types"))} /> {label}</label>
+          {/each}
+        </div>
+      </details>
+      {#if problem}<p class="field-error" role="alert">{problem}</p>{/if}
+    </div>
     {#snippet costInput()}<select bind:value={draft.cost}>
       <option value={null}>-</option>{#each Object.entries(costs) as [id, label] (id)}<option value={id}>{label}</option>{/each}
     </select>{/snippet}
@@ -73,8 +93,9 @@
     {@render field("hidden", "Oculta", hiddenInput)}
   </div>
   <details>
-    <summary>Atributos y procedencia</summary>
+    <summary>Avanzado (opcional): integración, acceso, verificación, textos y plantilla</summary>
     <div class="editor-grid">
+
       {#snippet integrationInput()}<select bind:value={draft.integration}>
         {#each Object.entries(integrations) as [id, label] (id)}<option value={id}>{label}</option>{/each}
       </select>{/snippet}
@@ -100,19 +121,10 @@
       </select>{/snippet}
       {@render field("verification_kind", "Tipo de verificación", verificationInput)}
       {#each textFields as [key, label] (key)}
-        {#snippet textInput()}<textarea bind:value={draft[key]} rows="2" maxlength="60000" required={key === "url_note" && !bulk && !draft.url?.trim()}></textarea>{/snippet}
+        {#snippet textInput()}<textarea bind:value={draft[key]} rows="2" maxlength="60000"></textarea>{/snippet}
         {@render field(key, label, textInput)}
       {/each}
     </div>
-    <fieldset>
-      <legend>Tipos de datos compatibles</legend>
-      {#if bulk}<label class="inline"><input type="checkbox" value="input_types" bind:group={selected} /> Cambiar tipos compatibles</label>{/if}
-      <div class="choices">
-        {#each Object.entries(types) as [id, label] (id)}
-          <label class="inline"><input type="checkbox" value={id} bind:group={draft.input_types} disabled={busy || (bulk && !selected.includes("input_types"))} /> {label}</label>
-        {/each}
-      </div>
-    </fieldset>
     <fieldset>
       <legend>Plantilla de consulta externa</legend>
       {#if bulk}<label class="inline"><input type="checkbox" value="template" bind:group={selected} /> Cambiar plantilla</label>{/if}
@@ -133,6 +145,17 @@
 <style>
   .editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
   .editor-field > fieldset, fieldset > fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-  .choices { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .multi { position: relative; }
+  .multi summary { list-style: none; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+  .multi summary::-webkit-details-marker { display: none; }
+  .multi-label { color: #c1cde0; font: 650 12px/1.4 var(--sans); }
+  .multi-value { min-height: var(--control-h); padding: 10px 36px 10px 12px; color: var(--text); font: 400 14px/1.4 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: var(--control) var(--chevron) no-repeat right 13px center; border: 1px solid var(--edge); border-radius: var(--radius); }
+  .multi[open] .multi-value, .multi summary:hover .multi-value { border-color: var(--b); }
+  .multi-menu { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px;
+    padding: 10px 12px; background: rgb(18 28 42 / 97%); border: 1px solid var(--b); border-radius: var(--radius); box-shadow: 0 14px 36px #000b; }
+  .multi.disabled { opacity: .5; pointer-events: none; }
+  .choice { display: flex; align-items: center; gap: 8px; }
+  .field-error { color: var(--bad); margin: 8px 0 0; }
   details > .editor-grid, .actions { margin-top: var(--space-4); }
 </style>

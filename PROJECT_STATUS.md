@@ -1,10 +1,12 @@
 # Estado del proyecto
 
-- Base `1a172dba128d2f8ee06391cbb466567607bb6f41`, rama local `refactor/inspector-g-lite`. Sin commits ni push (no autorizados).
-- Contrato: `../Inspector-G-Prompt-Maestro-Definitivo.md`. Trazabilidad: [REQUIREMENTS.md](REQUIREMENTS.md) → 41 VERIFIED, 163 IMPLEMENTED, 6 BLOCKED.
-- Código activo: `inspector_g/lite/`, `frontend/src/lite/`, `catalog/{tools,methodology}.json`, `tests/lite/`. Código V8 retirado del árbol (Git conserva historia). Ver [ARCHITECTURE.md](ARCHITECTURE.md) y [TESTING.md](TESTING.md).
-- Última prueba: `./inspector-g test -q` → svelte-check 0 errores, build OK, **67 passed** (incluye N4 real de Sherlock/Maigret con el usuario de prueba oficial `blue` y SpiderFoot `sfp_dnsresolve` sobre `example.com`).
-- Motores reales: Sherlock 0.16.0, Maigret 0.6.7, SpiderFoot 4.0.0 (paquete del sistema), ExifTool 13.64, Phonenumbers 9.0.45, PhoneInfoga 2.11.0. Red solo para los tres primeros y solo durante la ejecución autorizada.
-- Revisión independiente (agente `RevisionLite`): sin críticos; corregidos agrupación entre motores (AC-10), impacto previo en restauración/importación con modal propio, etiquetas en español y TIFF por cabecera.
-- Bloqueos: R009/AC-50/55/82 (sin acceso al daemon Docker ni Windows; motores deshabilitados en contenedor). R056–R058, R060, R061: sin interfaz o licencia legítima (ver [docs/G0.md](docs/G0.md)).
-- Pendiente: aserciones específicas por fila para las 163 IMPLEMENTED y comparación visual sistemática con las capturas de referencia (`/tmp/ig-lite-visual/reference`).
+- Repositorio local nuevo `Inspector-G-Lite` (rama `main`, commit inicial `9bb8951`, sin remoto). Cambios posteriores sin commit: requieren autorización.
+- Contrato: `../Inspector-G-Prompt-Maestro-Definitivo.md`. Trazabilidad: [REQUIREMENTS.md](REQUIREMENTS.md) → 45 VERIFIED, 163 IMPLEMENTED, 2 BLOCKED (R009 Docker/Windows, R061 Maltego).
+- Desde el commit inicial:
+  - Corregido: Firefox no podía crear expedientes (`Referrer-Policy: no-referrer` → `Origin: null` → 403). Regresión `test_firefox_can_create_a_case`.
+  - Motores Holehe 1.61, GHunt 2.3.4, h8mail 2.5.6 e Ignorant 1.2 integrados; credenciales en `inspector_g/lite/credentials.py` y Configuración. Maltego como en el repositorio anterior: instalación manual y diagnóstico.
+  - Diseño: cascada final del HTML V8 en `frontend/src/lite/v8.css`; Herramientas, Evidencias, Metodología, Informes y Configuración alineados con la referencia; modales con marco cortado y fondo semitransparente.
+  - Verificador de migración sin Git: fuentes en `docs/knowledge-sources/` e `inspector_g/data/assets/` con SHA-256 fijo.
+- Segunda ronda (sin commit): selectores propios con búsqueda (`frontend/src/lite/selects.ts`), confirmaciones en modal (`ConfirmHost.svelte`), modales semitransparentes sin velo, recomendaciones plegables, grafo con nodo central del expediente, informe por defecto al crear expediente con texto inicial y pestañas Vista/Edición, categorías = tipos de dato (catálogo migrado; nombre antiguo en notas), formulario de herramienta con básicos ampliados y categoría desplegable con casillas.
+- Última prueba: `./inspector-g test -q` → 72 passed, svelte-check 0 errores.
+- Pendiente: N4 de GHunt (necesita credenciales del usuario); aserción específica por fila para las 163 IMPLEMENTED; capturas comparativas sistemáticas a las 4 resoluciones; Docker cuando se retome.

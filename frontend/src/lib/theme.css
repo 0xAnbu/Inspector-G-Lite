@@ -797,7 +797,6 @@ button.card:hover::before,
 dialog {
   --modal-head: linear-gradient(100deg, #1c2a3d, #111925);
   background: rgb(17 25 37 / 94%);
-  backdrop-filter: blur(4px);
   max-height: calc(100dvh - 2rem);
   border: 1px solid var(--edge-strong);
   border-radius: var(--radius);
@@ -807,8 +806,7 @@ dialog {
   padding: var(--space-4) var(--space-5);
 }
 dialog::backdrop {
-  background: rgb(4 6 10 / 72%);
-  backdrop-filter: blur(4px);
+  background: transparent;
 }
 dialog > form {
   display: flex;

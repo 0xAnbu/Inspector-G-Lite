@@ -15,7 +15,7 @@
     title: string;
     eyebrow?: string;
     wide?: boolean;
-    mayClose?: () => boolean;
+    mayClose?: () => boolean | Promise<boolean>;
     onclose?: () => void;
     children: Snippet;
   } = $props();
@@ -38,6 +38,10 @@
     }
   });
 
+  async function requestClose() {
+    if (!mayClose || await mayClose()) open = false;
+  }
+
   function closed() {
     const wasShown = shown;
     shown = false;
@@ -49,13 +53,13 @@
 </script>
 
 <dialog bind:this={dialog} class:wide aria-labelledby="{id}-title" onclose={closed}
-  oncancel={(event) => { if (mayClose && !mayClose()) event.preventDefault(); }}>
+  oncancel={(event) => { if (mayClose) { event.preventDefault(); void requestClose(); } }}>
   <div class="modalhead">
     <div>
       {#if eyebrow}<div class="eyebrow">{eyebrow}</div>{/if}
       <h2 id="{id}-title">{title}</h2>
     </div>
-    <button type="button" class="close" aria-label="Cerrar" onclick={() => { if (!mayClose || mayClose()) open = false; }}>✕</button>
+    <button type="button" class="close" aria-label="Cerrar" onclick={requestClose}>✕</button>
   </div>
   <div class="modalbody">{@render children()}</div>
 </dialog>

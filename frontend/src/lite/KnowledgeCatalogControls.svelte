@@ -7,14 +7,14 @@
     total: number; active: number; hidden: number; explicitly_hidden: number; working: number; broken: number; unknown: number;
   }>> };
   type Change = { id: string; key: string; name: string; scope: Scope; previous_scope: Scope | null;
-    kind: "category" | "entry"; change: "add" | "update" | "delete" | "scope_conflict"; values: Record<string, [unknown, unknown]> };
+    kind: "entry"; change: "add" | "update" | "delete" | "scope_conflict"; values: Record<string, [unknown, unknown]> };
   type Preview = { revision: string; preview: string; changes: Change[] };
   const labels = { add: "Alta", update: "Cambio", delete: "Eliminación", scope_conflict: "Conflicto de ámbito" };
   const fields: Record<string, string> = {
-    scope: "ámbito", name: "nombre", category_id: "categoría", aliases: "alias", description: "descripción", url: "URL oficial",
+    scope: "ámbito", name: "nombre", input_types: "categoría", aliases: "alias", description: "descripción", url: "URL oficial",
     url_note: "motivo de ausencia de enlace", favorite: "favorita", hidden: "oculta", status: "estado", cost: "coste",
     geography: "geografía", spain_available: "disponibilidad desde España", account_required: "cuenta", api_key_required: "clave API",
-    subscription_required: "suscripción", integration: "integración", adapter_id: "adaptador", input_types: "datos compatibles",
+    subscription_required: "suscripción", integration: "integración", adapter_id: "adaptador",
     instructions: "instrucciones", template: "plantilla", verified_on: "fecha de verificación", verification_kind: "tipo de verificación",
     verification_note: "nota de verificación", notes: "notas",
   };
@@ -118,7 +118,7 @@
         <div class="table-wrap scroll"><table>
           <thead><tr><th>Registro</th><th>Diferencia</th><th>Decisión</th></tr></thead>
           <tbody>{#each preview.changes as row (row.key)}
-            <tr><th scope="row">{row.name}<div class="small">{row.kind === "category" ? "Categoría" : "Herramienta"} · {row.id} · {scopeNames[row.scope]}</div></th>
+            <tr><th scope="row">{row.name}<div class="small">Herramienta · {row.id} · {scopeNames[row.scope]}</div></th>
               <td>{labels[row.change]}{#if row.previous_scope && row.previous_scope !== row.scope}<div class="small">{scopeNames[row.previous_scope]} → {scopeNames[row.scope]}</div>{/if}
                 {#if Object.keys(row.values).length}<details><summary>Comparar valores</summary>
                   {#each Object.entries(row.values) as [field, [before, after]] (field)}

@@ -23,7 +23,14 @@ PHONE_SHA = {
 }
 ENGINES = REPO_ROOT / '.tools' / 'lite'
 # Python engines are installed from their official PyPI release into private virtual environments.
-PYPI = {'sherlock': ('sherlock-project', '0.16.0'), 'maigret': ('maigret', '0.6.7')}
+PYPI = {'sherlock': ('sherlock-project', '0.16.0'), 'maigret': ('maigret', '0.6.7'), 'holehe': ('holehe', '1.61'),
+        'ghunt': ('ghunt', '2.3.4'), 'h8mail': ('h8mail', '2.5.6'), 'ignorant': ('ignorant', '1.2')}
+# GHunt 2.3.4 pins Pillow<11, which has no wheels for current Python; its other bounds are kept.
+NO_DEPS = {'ghunt': ('alive-progress>=3.1.5,<4', 'autoslot>=2022.12.1,<2023', 'beautifulsoup4>=4.12.3,<5',
+                     'beautifultable>=1.1,<2', 'dnspython>=2.7,<3', 'geopy>=2.4.1,<3', 'httpx[http2]>=0.27.2,<0.28',
+                     'humanize>=4.10,<5', 'imagehash>=4.3.1,<5', 'inflection>=0.5.1,<0.6', 'jsonpickle>=3.3,<4',
+                     'packaging>=24.1,<25', 'pillow>=11', 'protobuf>=5.28.2,<6', 'python-dateutil>=2.9',
+                     'rich>=13.9.1,<14', 'rich-argparse>=1.5.2,<2')}
 
 
 def venv(tool: str) -> Path:
@@ -41,8 +48,12 @@ def install_venv(tool: str, *, repair: bool) -> None:
     shutil.rmtree(stage, ignore_errors=True)
     subprocess.run(['/usr/bin/python3', '-m', 'venv', str(root if not root.exists() else stage)], check=True)
     target = root if not (stage / 'bin').exists() else stage
-    subprocess.run([str(target / 'bin' / 'pip'), 'install', '--quiet', '--disable-pip-version-check',
-                    f'{package}=={version}'], check=True)
+    pip = [str(target / 'bin' / 'pip'), 'install', '--quiet', '--disable-pip-version-check']
+    if tool in NO_DEPS:
+        subprocess.run([*pip, '--no-deps', f'{package}=={version}'], check=True)
+        subprocess.run([*pip, *NO_DEPS[tool]], check=True)
+    else:
+        subprocess.run([*pip, f'{package}=={version}'], check=True)
     if target is stage:
         shutil.rmtree(root)
         os.replace(stage, root)
@@ -107,14 +118,14 @@ def install(tool: str, *, repair: bool) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description='Instala los motores locales fijados de Inspector-G.')
-    parser.add_argument('tool', nargs='?', choices=('exiftool', 'phoneinfoga', 'sherlock', 'maigret'))
+    parser.add_argument('tool', nargs='?', choices=('exiftool', 'phoneinfoga', *PYPI))
     parser.add_argument('--repair', action='store_true')
     args = parser.parse_args()
     ENGINES.mkdir(parents=True, mode=0o700, exist_ok=True)
     failed = False
     with (ENGINES / '.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for tool in (args.tool,) if args.tool else ('exiftool', 'phoneinfoga', 'sherlock', 'maigret'):
+        for tool in (args.tool,) if args.tool else ('exiftool', 'phoneinfoga', *PYPI):
             try:
                 (install_venv if tool in PYPI else install)(tool, repair=args.repair)
                 print(f'{tool}: versión fijada instalada.')

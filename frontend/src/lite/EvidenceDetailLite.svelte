@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from "./confirm.svelte";
   import { request, json, type Scope } from "./api";
   import { describe, evidencePath, isRaster, kindName, kinds, methods, stamp, stateClass, states,
            type EvidenceDetail, type EvidenceRow, type EvidenceState } from "./evidence";
@@ -77,8 +78,8 @@
     panel = panel === "validate" ? null : "validate";
   }
 
-  function remove() {
-    if (!window.confirm("¿Eliminar esta evidencia definitivamente? Se quitarán sus adjuntos y referencias activas. Los informes ya guardados conservarán sus instantáneas.")) return;
+  async function remove() {
+    if (!await confirmAction("¿Eliminar esta evidencia definitivamente? Se quitarán sus adjuntos y referencias activas. Los informes ya guardados conservarán sus instantáneas.")) return;
     return mutate(async () => {
       await request<void>(path("", {confirm: "true"}), {method: "DELETE"});
       ondelete();
@@ -94,13 +95,13 @@
     }, false);
   }
 
-  function merge() {
-    if (!ids.length || !window.confirm("¿Agrupar las evidencias seleccionadas? Se conservarán observaciones y adjuntos; revisa las selecciones de informes.")) return;
+  async function merge() {
+    if (!ids.length || !await confirmAction("¿Agrupar las evidencias seleccionadas? Se conservarán observaciones y adjuntos; revisa las selecciones de informes.")) return;
     return mutate(async () => onupdate(await request<EvidenceDetail>(path("/merge"), json({source_ids: ids, confirm: true}))));
   }
 
-  function split() {
-    if (!ids.length || !window.confirm("¿Separar las observaciones seleccionadas en una nueva evidencia pendiente?")) return;
+  async function split() {
+    if (!ids.length || !await confirmAction("¿Separar las observaciones seleccionadas en una nueva evidencia pendiente?")) return;
     return mutate(async () => {
       const created = await request<EvidenceDetail>(path("/split"), json({observation_ids: ids, attachment_ids: attachmentIds, confirm: true}));
       onopen(created.id);
@@ -238,8 +239,8 @@
     {@const suffix = `/attachments/${encodeURIComponent(attachment.id)}`}
     <li>
       <a href={path(suffix)} download={attachment.name}>{attachment.name}</a> · {attachment.size.toLocaleString("es-ES")} bytes · {stamp(attachment.created_at)}
-      <button type="button" class="danger" disabled={busy} onclick={() => {
-        if (window.confirm(`¿Eliminar definitivamente el original «${attachment.name}»?`)) {
+      <button type="button" class="danger" disabled={busy} onclick={async () => {
+        if (await confirmAction(`¿Eliminar definitivamente el original «${attachment.name}»?`)) {
           void mutate(async () => onupdate(await request<EvidenceDetail>(path(suffix, {confirm: "true"}), {method: "DELETE"})), false);
         }
       }}>Eliminar adjunto</button>

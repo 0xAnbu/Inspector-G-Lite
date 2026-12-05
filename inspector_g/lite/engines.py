@@ -3,6 +3,7 @@ from importlib.metadata import PackageNotFoundError, distribution
 import json
 from pathlib import Path
 import re
+import tempfile
 from threading import Event
 
 from .install_tools import EXIF_VERSION, PHONEINFOGA_VERSION, PYPI, executable, venv
@@ -53,12 +54,14 @@ ENGINES = {engine.id: engine for engine in (
     Engine('spiderfoot', 'SpiderFoot', ('domain', 'ip'), '4.0.0', network=True),
     Engine('exiftool', 'ExifTool', ('file', 'image'), EXIF_VERSION),
     Engine('phonenumbers', 'Phonenumbers', ('phone',), PHONE_VERSION),
-    Engine('holehe', 'Holehe', ('email',), '1.61', 'No se ha acreditado una interfaz autorizada compatible.'),
-    Engine('ghunt', 'GHunt', ('email',), '2.3.4', 'No se ha acreditado una interfaz autorizada compatible.'),
-    Engine('h8mail', 'h8mail', ('email',), '2.5.6', 'No hay proveedor autorizado que garantice un indicador sin secretos.'),
+    Engine('holehe', 'Holehe', ('email',), PYPI['holehe'][1], network=True),
+    Engine('ghunt', 'GHunt', ('email',), PYPI['ghunt'][1], network=True),
+    Engine('h8mail', 'h8mail', ('email',), PYPI['h8mail'][1], network=True),
     Engine('phoneinfoga', 'PhoneInfoga', ('phone',), PHONEINFOGA_VERSION),
-    Engine('ignorant', 'Ignorant', ('phone',), '1.2', 'No se ha acreditado una interfaz autorizada compatible.'),
-    Engine('maltego', 'Maltego', ('domain', 'ip'), '4.14.1', 'Faltan una interfaz oficial de ejecución y su licencia.'),
+    Engine('ignorant', 'Ignorant', ('phone',), PYPI['ignorant'][1], network=True),
+    Engine('maltego', 'Maltego', ('domain', 'ip'), '4.14.1',
+           'Instalación manual del proveedor: descarga Maltego Graph, inicia sesión con tu cuenta y activa tu plan. '
+           'Inspector-G no ejecuta transforms comerciales.'),
 )}
 
 
@@ -119,6 +122,15 @@ def _version(engine: Engine, sandbox: Sandbox) -> tuple[str | None, str | None]:
         return None, 'Motor no instalado; ejecuta ./inspector-g repair.'
     if sandbox.error:
         return None, sandbox.error
+    if engine.id in ('holehe', 'ghunt', 'h8mail', 'ignorant'):
+        # These CLIs have no version flag: the pinned distribution metadata is the version; importing the package
+        # offline proves the installation loads (their CLIs contact the network on start).
+        site = next(venv(engine.id).glob(f'lib/python3*/site-packages/{PYPI[engine.id][0]}-*.dist-info'), None)
+        version = site.name.split('-')[1].removesuffix('.dist') if site else None
+        result = sandbox.run([str(binary.parent / 'python'), '-c', f'import {engine.id}'], binds=binds, timeout=30,
+                             maximum=65536, address_space=PYTHON_SPACE)
+        ok = result.code == 0 and version == engine.pin
+        return version, None if ok else 'La versión instalada no coincide con la fijada o no inicia.'
     flag = {'exiftool': '-ver', 'phoneinfoga': 'version', 'spiderfoot': '-V'}.get(engine.id, '--version')
     limit = GO_ADDRESS_SPACE if engine.id == 'phoneinfoga' else PYTHON_SPACE if engine.network else 512 * 1024 * 1024
     result = sandbox.run([str(binary), flag], binds=binds, timeout=20, maximum=8192, address_space=limit)
@@ -127,11 +139,27 @@ def _version(engine: Engine, sandbox: Sandbox) -> tuple[str | None, str | None]:
     return version, (None if version == engine.pin else 'La versión instalada no coincide con la fijada o no inicia.')
 
 
-def inventory(sandbox: Sandbox) -> list[dict]:
+_VERSIONS: dict[tuple, tuple[str | None, str | None]] = {}
+
+
+def _cached_version(engine: Engine, sandbox: Sandbox, refresh: bool) -> tuple[str | None, str | None]:
+    # Probing starts each engine inside the sandbox; the result only changes when the installation changes.
+    try:
+        binary, _ = _binary(engine.id) if engine.id != 'phonenumbers' else (Path(__file__), None)
+        stamp = binary.resolve().stat().st_mtime_ns
+    except (OSError, ValueError):
+        stamp = None
+    key = (engine.id, stamp, sandbox.error)
+    if refresh or key not in _VERSIONS:
+        _VERSIONS[key] = _version(engine, sandbox)
+    return _VERSIONS[key]
+
+
+def inventory(sandbox: Sandbox, refresh: bool = False) -> list[dict]:
     rows = []
     for engine in ENGINES.values():
         try:
-            version, reason = (None, engine.reason) if engine.reason else _version(engine, sandbox)
+            version, reason = (None, engine.reason) if engine.reason else _cached_version(engine, sandbox, refresh)
         except (OSError, UnicodeError):
             version, reason = None, 'No se pudo verificar el motor en el entorno aislado.'
         rows.append({'id': engine.id, 'name': engine.name, 'input_types': engine.kinds, 'pin': engine.pin,
@@ -141,7 +169,7 @@ def inventory(sandbox: Sandbox) -> list[dict]:
 
 
 def run(engine: str, sandbox: Sandbox, value: str, context: str | None, cancel: Event,
-        *, file: Path | None = None) -> Result:
+        *, file: Path | None = None, credentials=None) -> Result:
     if engine == 'phonenumbers':
         version, path = _package()
         if version != PHONE_VERSION or path is None:
@@ -173,7 +201,78 @@ def run(engine: str, sandbox: Sandbox, value: str, context: str | None, cancel: 
     if engine == 'spiderfoot':
         return sandbox.run([str(binary), '-s', value, '-m', ','.join(SPIDERFOOT_MODULES), '-o', 'json', '-q'],
                            binds=binds, cancel=cancel, network=True, timeout=300, address_space=PYTHON_SPACE)
+    if engine == 'holehe':
+        return sandbox.run([str(binary), '--only-used', '--no-color', '--no-clear', '-NP', value], binds=binds,
+                           cancel=cancel, network=True, timeout=240, address_space=PYTHON_SPACE)
+    if engine == 'ignorant':
+        import phonenumbers
+        number = phonenumbers.parse(value, None)
+        return sandbox.run([str(binary), '--only-used', '--no-color', '--no-clear', str(number.country_code),
+                            str(number.national_number)], binds=binds, cancel=cancel, network=True, timeout=240,
+                           address_space=PYTHON_SPACE)
+    if engine in ('ghunt', 'h8mail'):
+        with tempfile.TemporaryDirectory(dir=sandbox.data) as work:
+            out = Path(work)
+            writable = {out: '/out'}
+            if engine == 'ghunt':
+                if credentials is None or not credentials.ghunt_ready():
+                    raise CredentialsMissing('Configura las credenciales de GHunt en Herramientas locales.')
+                writable[credentials.ghunt_home / '.malfrats'] = '/tmp/.malfrats'
+                args = ['email', value, '--json', '/out/result.json']
+            else:
+                args = ['-t', value, '-j', '/out/result.json']
+                config = credentials.h8mail_config(out) if credentials else None
+                if config:
+                    args += ['-c', '/out/' + config.name]
+            result = sandbox.run([str(binary), *args], binds=binds, writable=writable, cancel=cancel, network=True,
+                                 timeout=300, address_space=PYTHON_SPACE)
+            saved = out / 'result.json'
+            data = saved.read_bytes()[:2 * 1024 * 1024] if saved.is_file() else b''
+            return Result(data, result.err, result.state, result.code)
     raise ValueError('Motor no permitido.')
+
+
+class CredentialsMissing(ValueError):
+    pass
+
+
+SITE_LINE = re.compile(r'^\[\+\] ([a-z0-9][a-z0-9.-]{0,80}\.[a-z]{2,24})$', re.M)
+# h8mail entries that only name a breach or source; passwords, hashes, usernames, IPs and related data are never kept.
+H8MAIL_KEEP = re.compile(r'^(?:[A-Z]+_SOURCE|HIBP3|HIBP3_PASTE|LEAKLOOKUP_PUB|WLI_PUB_SRC)$')
+
+
+def accounts(result: Result) -> tuple[list[str], bool]:
+    text = result.out.decode('utf-8', 'replace')
+    found = sorted(set(SITE_LINE.findall(text)))
+    return found, result.code == 0 and not found and 'websites checked' in text
+
+
+def google_account(result: Result) -> tuple[list[dict], bool]:
+    try:
+        data = json.loads(result.out or b'{}')
+    except (ValueError, RecursionError):
+        return [], False
+    profile = (data.get('PROFILE_CONTAINER') or {}).get('profile') if isinstance(data, dict) else None
+    if not isinstance(profile, dict) or not re.fullmatch(r'\d{5,30}', str(profile.get('personId', ''))):
+        return [], result.code == 0 and bool(result.out)
+    names = profile.get('names') or {}
+    name = next((item.get('fullname') for item in names.values() if isinstance(item, dict) and item.get('fullname')), None)
+    return [{'gaia': str(profile['personId']), 'name': str(name)[:120] if name else None}], False
+
+
+def breaches(result: Result) -> tuple[list[str], bool]:
+    try:
+        targets = json.loads(result.out or b'{}').get('targets', [])
+    except (ValueError, AttributeError, RecursionError):
+        return [], False
+    found = set()
+    for target in targets if isinstance(targets, list) else []:
+        for group in target.get('data', []) if isinstance(target, dict) else []:
+            for item in group if isinstance(group, list) else []:
+                kind, _, value = str(item).partition(':')
+                if H8MAIL_KEEP.match(kind) and 0 < len(value) <= 200 and value.isprintable():
+                    found.add(value.strip())
+    return sorted(found), result.code == 0 and not found and bool(result.out)
 
 
 def profiles(result: Result) -> tuple[list[dict], bool]:

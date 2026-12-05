@@ -69,6 +69,7 @@ TOOL_ERRORS = {
     'exit_status': 'El motor terminó con un error técnico.',
     'file': 'El archivo original no está disponible o no coincide con su huella.',
     'persistence': 'No se pudo guardar el resultado en el expediente.',
+    'credentials': 'Faltan las credenciales del motor; configúralas en Herramientas locales.',
 }
 ToolKey = Annotated[str, StringConstraints(pattern=r'^[a-z][a-z0-9_-]{0,40}$')]
 
@@ -120,11 +121,12 @@ def _view(row: sqlite3.Row) -> dict:
 class Runner:
     def __init__(self, db: Database, sandbox: Sandbox, ingest: Callable,
                  tool_ids: Callable[[Scope, list[str]], dict[str, str]],
-                 concurrency: int = 2):
+                 concurrency: int = 2, credentials=None):
         self.db = db
         self.sandbox = sandbox
         self.ingest = ingest
         self.tool_ids = tool_ids
+        self.credentials = credentials
         self.concurrency = concurrency
         self.events: dict[str, Event] = {}
         self.executor = ThreadPoolExecutor(concurrency, thread_name_prefix='ig-engine')
@@ -203,7 +205,9 @@ class Runner:
                                             (input_file, case_id)).fetchone()
                     if not original or payload.kind == 'image' and not original['media_type'].startswith('image/'):
                         raise HTTPException(422, 'Selecciona un archivo autorizado de este expediente y del formato indicado.')
-                if 'phoneinfoga' in selected and not value.startswith('+'):
+                if 'ghunt' in selected and not (self.credentials and self.credentials.ghunt_ready()):
+                    raise HTTPException(409, 'Configura las credenciales de GHunt en Configuración → Herramientas locales.')
+                if {'phoneinfoga', 'ignorant'} & set(selected) and not value.startswith('+'):
                     raise HTTPException(422, 'PhoneInfoga necesita el número en formato internacional (+).')
                 available = {row['id']: row for row in self.declarations if row['available']}
                 for adapter in selected:
@@ -260,7 +264,7 @@ class Runner:
                     self._finish(conn, job, 'failed', 'file')
                 return
             result = engines.run(row['adapter_id'], self.sandbox, row['input'], json.loads(row['params'])['context'],
-                                 cancel, file=private)
+                                 cancel, file=private, credentials=self.credentials)
             facts, negative = self._facts(row, file, result)
             with self.db.transaction() as conn:
                 cause = (('interrupted' if self.closed else 'cancelled') if cancel.is_set() else
@@ -277,6 +281,9 @@ class Runner:
                     self._finish(conn, job, 'no_results')
                 else:
                     self._finish(conn, job, 'failed', 'invalid_output')
+        except engines.CredentialsMissing:
+            with self.db.transaction() as conn:
+                self._finish(conn, job, 'failed', 'credentials')
         except (OSError, ValueError, HTTPException, sqlite3.Error):
             with self.db.transaction() as conn:
                 self._finish(conn, job, 'failed', 'persistence')
@@ -295,6 +302,29 @@ class Runner:
                      'url': item['url'], 'source': item['site'],
                      'data': {'fact_type': 'profile_reference', 'resource_id': item['url']}, 'original': item}
                     for item in found], negative
+        if engine in ('holehe', 'ignorant'):
+            found, negative = engines.accounts(result)
+            label = 'correo' if engine == 'holehe' else 'teléfono'
+            return [{'kind': 'account', 'title': f'Cuenta registrada en {site}',
+                     'description': f'{row["tool_name"]} indica que {site} tiene una cuenta asociada al {label} consultado. '
+                                    'No identifica al titular.', 'url': None, 'source': site,
+                     'data': {'fact_type': 'registered_account', 'resource_id': f'{site}|{row["input"]}'},
+                     'original': {'site': site}} for site in found], negative
+        if engine == 'ghunt':
+            found, negative = engines.google_account(result)
+            return [{'kind': 'account', 'title': 'Cuenta de Google asociada al correo',
+                     'description': f'Identificador Gaia {item["gaia"]}' + (f' · nombre público: {item["name"]}' if item['name'] else ''),
+                     'url': f'https://www.google.com/maps/contrib/{item["gaia"]}', 'source': 'Google',
+                     'data': {'fact_type': 'google_account', 'resource_id': item['gaia']}, 'original': item}
+                    for item in found], negative
+        if engine == 'h8mail':
+            found, negative = engines.breaches(result)
+            return [{'kind': 'exposure', 'title': f'Exposición en filtración: {name}',
+                     'description': 'h8mail indica que el correo consultado aparece en esta fuente. '
+                                    'No se recuperan ni guardan contraseñas, hashes ni datos asociados.',
+                     'url': None, 'source': name,
+                     'data': {'fact_type': 'breach_exposure', 'resource_id': f'{row["input"]}|{name}'},
+                     'original': {'source': name}} for name in found], negative
         if engine == 'spiderfoot':
             found, negative = engines.dns(result, row['input'])
             return [{'kind': 'dns', 'title': f'Resolución DNS de {row["input"]}',
@@ -335,7 +365,7 @@ class Runner:
 
         @api.post('/engines/recheck')
         def recheck():
-            self.declarations = engines.inventory(self.sandbox)
+            self.declarations = engines.inventory(self.sandbox, refresh=True)
             return inventory()
 
         @api.post('/cases/{case_id}/execution-input', status_code=201)

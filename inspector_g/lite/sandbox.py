@@ -53,7 +53,8 @@ class Sandbox:
 
     def run(self, args: Sequence[str], *, binds: Mapping[Path, str] | None = None,
             cancel: Event | None = None, timeout: int = 20, maximum: int = 2 * 1024 * 1024,
-            address_space: int = 512 * 1024 * 1024, network: bool = False) -> Result:
+            address_space: int = 512 * 1024 * 1024, network: bool = False,
+            writable: Mapping[Path, str] | None = None, stdin: bytes | None = None) -> Result:
         command = [str(BWRAP), '--unshare-all', '--unshare-user', '--disable-userns',
                    '--die-with-parent', '--new-session',
                    '--cap-drop', 'ALL', '--clearenv', '--setenv', 'PATH', '/usr/bin', '--setenv', 'HOME', '/tmp',
@@ -76,6 +77,8 @@ class Sandbox:
                     '--dir', '/work', '--chdir', '/work']
         for source, target in (binds or {}).items():
             command += ['--ro-bind', str(source), target]
+        for source, target in (writable or {}).items():
+            command += ['--bind', str(source), target]
         command += ['--', str(PRLIMIT), '--core=0', f'--as={address_space}', '--data=268435456',
                     '--nproc=256', '--nofile=64',
                     f'--cpu={timeout + 1}', f'--fsize={maximum}', '--', *args]
@@ -83,10 +86,16 @@ class Sandbox:
             return Result(b'', b'', 'cancelled', -1)
         state = 'exited'
         data = (bytearray(), bytearray())
-        with subprocess.Popen(command, env={'PATH': '/usr/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        with subprocess.Popen(command, env={'PATH': '/usr/bin'}, stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, start_new_session=True, umask=0o077) as proc, \
                 selectors.DefaultSelector() as streams:
             assert proc.stdout is not None and proc.stderr is not None
+            if stdin is not None and proc.stdin is not None:
+                try:
+                    proc.stdin.write(stdin)
+                    proc.stdin.close()
+                except BrokenPipeError:
+                    pass
             streams.register(proc.stdout, selectors.EVENT_READ, 0)
             streams.register(proc.stderr, selectors.EVENT_READ, 1)
             deadline = monotonic() + timeout

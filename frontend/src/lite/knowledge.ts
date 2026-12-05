@@ -17,9 +17,8 @@ export type Status = keyof typeof statuses;
 export type Geography = keyof typeof geographies;
 export type Integration = keyof typeof integrations;
 export type Template = { input_type: InputType; url: string };
-export type Category = { id: string; scope: Scope; name: string };
 export type ToolFields = {
-  category_id: string; name: string; aliases: string[]; description: string; url: string | null; url_note: string;
+  name: string; aliases: string[]; description: string; url: string | null; url_note: string;
   favorite: boolean; hidden: boolean; status: Status | null; cost: Cost | null; geography: Geography | null;
   spain_available: boolean | null; account_required: boolean | null; api_key_required: boolean | null;
   subscription_required: boolean | null; integration: Integration; adapter_id: string | null;
@@ -27,7 +26,7 @@ export type ToolFields = {
   verification_kind: "own" | "documented" | null; verification_note: string; notes: string;
 };
 export type Entry = ToolFields & { id: string; scope: Scope };
-export type Catalog = { schema_version: 1; categories: Category[]; entries: Entry[] };
+export type Catalog = { schema_version: 1; entries: Entry[] };
 export type ToolReference = { id: string; name: string; mention?: string | null };
 export type Step = { id?: string; title: string; objective: string; actions: string; tools: ToolReference[]; expected: string; next: string };
 export type Route = { id: string; scope: Scope; title: string; input_types: InputType[]; guidance: string | null; steps: Step[] };
@@ -41,8 +40,8 @@ export type Statistics = {
 };
 export const adapters = ["sherlock", "maigret", "spiderfoot", "exiftool", "phonenumbers", "holehe", "ghunt", "h8mail", "phoneinfoga", "ignorant", "maltego"];
 
-export function blankTool(category_id = ""): ToolFields {
-  return { category_id, name: "", aliases: [], description: "", url: null, url_note: "", favorite: false, hidden: false,
+export function blankTool(): ToolFields {
+  return { name: "", aliases: [], description: "", url: null, url_note: "", favorite: false, hidden: false,
     status: null, cost: null, geography: null, spain_available: null, account_required: null, api_key_required: null,
     subscription_required: null, integration: "external", adapter_id: null, input_types: [], instructions: "",
     template: null, verified_on: null, verification_kind: null, verification_note: "", notes: "" };

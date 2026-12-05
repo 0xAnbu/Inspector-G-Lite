@@ -11,7 +11,7 @@
   import { json, request } from "./api";
   import KnowledgeToolForm from "./KnowledgeToolForm.svelte";
   import { blankTool, costs, errorText, fold, geographies, integrations, knowledgeApi, param, scopeNames, statuses,
-    templateDestination, toolFields, types, withParam, yesNo, type Catalog, type Category, type Entry, type Snapshot,
+    templateDestination, toolFields, types, withParam, yesNo, type Catalog, type Entry, type InputType, type Snapshot,
     type Statistics, type ToolFields } from "./knowledge";
 
   let { caseId, scope }: { caseId?: string; scope: Scope } = $props();
@@ -32,27 +32,26 @@
   let authorized = $state(false);
   let value = $state("");
   let editorOpen = $state(false);
-  let editor = $state<"new" | "edit" | "bulk" | "category" | "copy" | "delete-tool" | "delete-category" | "reset">("new");
+  let editor = $state<"new" | "edit" | "bulk" | "copy" | "delete-tool" | "reset">("new");
   let editorRev = $state<string | null>(null);
   let editorId = $state("");
   let seed = $state<ToolFields>(blankTool());
-  let categoryName = $state("");
-  let targetCategory = $state("");
+  let recordName = $state("");
   let loaded = 0;
   let statsLoaded = 0;
   const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
   const costOrder = { free: 0, freemium: 1, paid: 2 };
   let writable = $derived(!!snapshot.data && !snapshot.error && !busy);
-  let categories = $derived((snapshot.data?.categories ?? []).filter(category => category.scope === scope).sort((a, b) => collator.compare(a.name, b.name)));
+  // A tool's category is the data type it accepts; tools without one are listed last for review.
+  const groupIds = [...Object.keys(types), "none"] as (InputType | "none")[];
+  const groupName = (id: InputType | "none") => id === "none" ? "Sin categoría" : types[id];
   let scoped = $derived((snapshot.data?.entries ?? []).filter(entry => entry.scope === scope));
-  let copyTargets = $derived((snapshot.data?.categories ?? []).filter(category => category.scope !== scope).sort((a, b) => collator.compare(a.name, b.name)));
   let detail = $derived(scoped.find(entry => entry.id === detailId));
   let usage = $derived(new Map((stats?.tools ?? []).map(row => [row.tool_id, row])));
   let detailUsage = $derived(usage.get(detailId));
   let external = $derived(detail?.template ? templateDestination(detail.template, value) : "");
   let visible = $derived.by(() => {
     const search = fold(filters.query.trim());
-    const names = new Map(categories.map(category => [category.id, category.name]));
     return scoped.filter(entry => {
       if (!filters.showAll && (entry.hidden || entry.status === "broken")) return false;
       if (filters.favorite && !entry.favorite) return false;
@@ -61,7 +60,7 @@
       if (filters.integration !== "all" && filters.integration !== entry.integration) return false;
       if (filters.spain !== "all" && filters.spain !== (entry.spain_available === null ? "unknown" : String(entry.spain_available))) return false;
       if (filters.input !== "all" && !entry.input_types.some(type => type === filters.input)) return false;
-      return !search || fold([entry.name, ...entry.aliases, entry.description, entry.notes, names.get(entry.category_id)].join(" ")).includes(search);
+      return !search || fold([entry.name, ...entry.aliases, entry.description, entry.notes, ...entry.input_types.map(type => types[type])].join(" ")).includes(search);
     }).sort((a, b) => {
       const aUsage = usage.get(a.id), bUsage = usage.get(b.id);
       const criteria = filters.sort === "cost" ? (a.cost ? costOrder[a.cost] : 3) - (b.cost ? costOrder[b.cost] : 3)
@@ -73,8 +72,10 @@
   let groups = $derived.by(() => {
     const byCategory = new Map<string, Entry[]>();
     for (const entry of visible) {
-      if (!byCategory.has(entry.category_id)) byCategory.set(entry.category_id, []);
-      byCategory.get(entry.category_id)?.push(entry);
+      for (const id of entry.input_types.length ? entry.input_types : ["none"]) {
+        if (!byCategory.has(id)) byCategory.set(id, []);
+        byCategory.get(id)?.push(entry);
+      }
     }
     return byCategory;
   });
@@ -134,13 +135,12 @@
     collapsed = [...folded[scope]];
   }
 
-  function openEditor(kind: typeof editor, record?: Entry | Category) {
+  function openEditor(kind: typeof editor, record?: Entry) {
     editor = kind;
     editorId = record?.id ?? "";
     editorRev = snapshot.revision;
-    seed = record && "favorite" in record ? toolFields(record) : blankTool(categories[0]?.id);
-    categoryName = record?.name ?? "";
-    targetCategory = "";
+    seed = record ? toolFields(record) : blankTool();
+    recordName = record?.name ?? "";
     problem = "";
     editorOpen = true;
   }
@@ -172,9 +172,7 @@
   async function submitAction(event: SubmitEvent) {
     event.preventDefault();
     let result = false;
-    if (editor === "category") result = await mutate(`categories${editorId ? `/${editorId}` : ""}`, editorId ? "PATCH" : "POST", { name: categoryName }, editorRev);
-    else if (editor === "copy") result = await mutate(`entries/${editorId}/copy`, "POST", { category_id: targetCategory }, editorRev);
-    else if (editor === "delete-category") result = await mutate(`categories/${editorId}`, "DELETE", { confirm: true, reassign_to: targetCategory || null }, editorRev);
+    if (editor === "copy") result = await mutate(`entries/${editorId}/copy`, "POST", {}, editorRev);
     else if (editor === "delete-tool") result = await mutate(`entries/${editorId}`, "DELETE", { confirm: true }, editorRev);
     else if (editor === "reset") {
       busy = true;
@@ -219,8 +217,7 @@
 <div class="title">
   <div><div class="eyebrow">Recursos · {scopeNames[scope]}</div><h1>Herramientas</h1><p>Catálogo por dato de partida · configuración independiente por ámbito.</p></div>
   <div class="actions">
-    <button onclick={() => openEditor("category")} disabled={!writable}>Nueva categoría</button>
-    <button class="primary" onclick={() => openEditor("new")} disabled={!writable || !categories.length}>＋ Añadir herramienta</button>
+    <button class="primary" onclick={() => openEditor("new")} disabled={!writable}>＋ Añadir herramienta</button>
   </div>
 </div>
 
@@ -229,54 +226,61 @@
 {#if problem && !editorOpen}<p role="alert">{problem} <button onclick={reload}>Recargar catálogo</button></p>{/if}
 {#if !snapshot.data && !loadError && !snapshot.error}<p class="loading">Cargando catálogo…</p>{/if}
 {#if snapshot.data}
-  <div class="box toolbar">
-    <div class="filters">
-      <label class="field"><span>Buscar</span><input bind:value={filters.query} oninput={remember} placeholder="Herramienta, alias, categoría…" /></label>
-      <label class="field"><span>Coste</span><select bind:value={filters.cost} onchange={remember}><option value="all">Todos</option><option value="unknown">-</option>{#each Object.entries(costs) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
-      <label class="field"><span>Estado</span><select bind:value={filters.status} onchange={remember}><option value="all">Todos</option><option value="unknown">-</option>{#each Object.entries(statuses) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
-      <label class="field"><span>Integración</span><select bind:value={filters.integration} onchange={remember}><option value="all">Todas</option>{#each Object.entries(integrations) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
-      <label class="field"><span>Desde España</span><select bind:value={filters.spain} onchange={remember}><option value="all">Todas</option><option value="true">Sí</option><option value="false">No</option><option value="unknown">-</option></select></label>
-      <label class="field"><span>Dato de partida</span><select bind:value={filters.input} onchange={remember}><option value="all">Todos</option>{#each Object.entries(types) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
-      <label class="field"><span>Ordenar por</span><select bind:value={filters.sort} onchange={remember}><option value="name">Nombre</option><option value="cost">Coste</option><option value="usage">Uso</option></select></label>
+  <div class="catalog-toolbar">
+    <div class="catalog-query">
+      <label class="toolbar-field search">Buscar<input bind:value={filters.query} oninput={remember} placeholder="Buscar herramienta, alias, categoría…" /></label>
+      <label class="toolbar-field">Coste<select bind:value={filters.cost} onchange={remember}><option value="all">Todos los costes</option><option value="unknown">-</option>{#each Object.entries(costs) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
+      <label class="toolbar-field">Estado<select bind:value={filters.status} onchange={remember}><option value="all">Todos los estados</option><option value="unknown">-</option>{#each Object.entries(statuses) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
+      <label class="toolbar-field">Ordenar por<select bind:value={filters.sort} onchange={remember}><option value="name">Nombre</option><option value="cost">Coste</option><option value="usage">Uso</option></select></label>
+      <label class="toolbar-field">Integración<select bind:value={filters.integration} onchange={remember}><option value="all">Todas</option>{#each Object.entries(integrations) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
+      <label class="toolbar-field">Desde España<select bind:value={filters.spain} onchange={remember}><option value="all">Todas</option><option value="true">Sí</option><option value="false">No</option><option value="unknown">-</option></select></label>
+      <label class="toolbar-field">Categoría<select bind:value={filters.input} onchange={remember}><option value="all">Todas</option>{#each Object.entries(types) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
     </div>
-    <div class="actions">
-      <label class="inline"><input type="checkbox" bind:checked={filters.favorite} onchange={remember} /> Favoritas</label>
-      <label class="inline"><input type="checkbox" bind:checked={filters.showAll} onchange={remember} /> Mostrar todas</label>
-      <button onclick={() => { filters = defaults(); remember(); }}>Limpiar filtros</button>
-      <button aria-pressed={selection} onclick={() => { selection = !selection; if (!selection) selected = []; }}>Seleccionar / editar varias</button>
-      {#if selection}<button disabled={!writable || !selected.length} onclick={() => openEditor("bulk")}>Editar selección ({selected.length})</button>{/if}
-      <span class="small">{visible.length} de {scoped.length} fichas</span>
+    <div class="catalog-actions">
+      <div class="catalog-toggles">
+        <label><input type="checkbox" bind:checked={filters.favorite} onchange={remember} /> Favoritas</label>
+        <label><input type="checkbox" bind:checked={filters.showAll} onchange={remember} /> Mostrar ocultas y no funcionales</label>
+        <button class="ghost" onclick={() => { filters = defaults(); remember(); }}>Limpiar filtros</button>
+      </div>
+      <div class="catalog-toggles">
+        <span class="small">{visible.length} / {scoped.length} herramientas</span>
+        {#if selection}<button disabled={!writable || !selected.length} onclick={() => openEditor("bulk")}>Editar selección ({selected.length})</button>{/if}
+        <button aria-pressed={selection} onclick={() => { selection = !selection; if (!selection) selected = []; }}>{selection ? "Cancelar selección" : "Seleccionar / editar varias"}</button>
+      </div>
     </div>
   </div>
   {#if filters.sort === "usage"}<p class="hint">Uso global: evidencias validadas, luego activas; desempate por nombre e ID.{stats?.cutoff ? ` Desde ${new Date(stats.cutoff).toLocaleString("es-ES")}.` : ""} {statsError}</p>{/if}
-  {#if !visible.length}<p class="empty">No hay fichas que coincidan. Las ocultas y no funcionales se muestran con «Mostrar todas».</p>{/if}
-  {#each categories as category (category.id)}
-    {@const items = groups.get(category.id) ?? []}
-    {#if items.length || !filters.query.trim() && !scoped.some(entry => entry.category_id === category.id)}
-      <section class="box category">
-        <div class="sectionhead">
-          <h2><button class="query" aria-expanded={!collapsed.includes(category.id)} onclick={() => toggle(category.id)}>{collapsed.includes(category.id) ? "▸" : "▾"} {category.name} <span class="small">({items.length})</span></button></h2>
-          <div class="actions"><button disabled={!writable} onclick={() => openEditor("category", category)}>Renombrar</button><button disabled={!writable} onclick={() => openEditor("delete-category", category)}>Eliminar categoría</button></div>
-        </div>
-        {#if !collapsed.includes(category.id)}
+  {#if !visible.length}<p class="empty">No hay herramientas que coincidan. Las ocultas y no funcionales aparecen con «Mostrar ocultas y no funcionales».</p>{/if}
+  <div class="box catalog-list">
+    {#each groupIds as groupId (groupId)}
+      {@const items = groups.get(groupId) ?? []}
+      {#if items.length}
+        <details class="cataloggroup" open={!collapsed.includes(groupId)} ontoggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open === collapsed.includes(groupId)) toggle(groupId); }}>
+          <summary><span>{groupName(groupId)} · {items.length}</span></summary>
           {#each items as item (item.id)}
             {@const metric = usage.get(item.id)}
-            <div class="tool-row">
-              {#if selection}<label class="inline"><input type="checkbox" aria-label={`Seleccionar ${item.name}`} value={item.id} bind:group={selected} /></label>{/if}
-              <div class="tool-name">
-                <a class="query" href={withParam("#/herramientas", "tool", item.id)}>{item.name}</a>
-                {#if item.url}<a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`Sitio oficial de ${item.name}`}>↗</a>{/if}
+            <div class="catalogrow" class:muted-row={item.hidden || item.status === "broken"}>
+              <div>
+                {#if selection}<input type="checkbox" aria-label={`Seleccionar ${item.name}`} value={item.id} bind:group={selected} />{/if}
+                <a class="tool-link" href={withParam("#/herramientas", "tool", item.id)}>{item.name}</a>
+                {#if item.url}<a class="official" href={item.url} target="_blank" rel="noopener noreferrer" title={`Sitio oficial de ${item.name}`} aria-label={`Sitio oficial de ${item.name}`}>↗</a>{/if}
+                <div class="small">{item.description || "-"}</div>
               </div>
-              <div class="badges"><span class="badge">{item.cost ? costs[item.cost] : "-"}</span><span class="badge" class:bad={item.status === "broken"} class:ok={item.status === "working"}>{item.status ? statuses[item.status] : "-"}</span><span class="badge">{integrations[item.integration]}</span>{#if item.hidden}<span class="badge warn">Oculta</span>{/if}</div>
-              {#if filters.sort === "usage"}<span class="small">{metric?.validated_evidence ?? 0} validadas · {metric?.active_evidence ?? 0} activas</span>{/if}
-              <div class="actions"><button class="query" aria-pressed={item.favorite} aria-label={`${item.favorite ? "Quitar de favoritas" : "Marcar favorita"}: ${item.name}`} disabled={!writable} onclick={() => mutate(`entries/${item.id}`, "PATCH", { changes: { favorite: !item.favorite } })}>{item.favorite ? "★" : "☆"}</button></div>
+              <span class="badge" class:accent={item.integration === "internal"}>{integrations[item.integration]}</span>
+              <span class="small state">{item.status ? statuses[item.status] : "Estado -"} · {item.cost ? costs[item.cost] : "Coste -"}{item.hidden ? " · Oculta" : ""} · {metric?.active_evidence ?? 0} evidencias</span>
+              <div class="row-actions">
+                <button class="fav" aria-pressed={item.favorite} title={item.favorite ? "Quitar de favoritas" : "Marcar favorita"} aria-label={`${item.favorite ? "Quitar de favoritas" : "Marcar favorita"}: ${item.name}`} disabled={!writable} onclick={() => mutate(`entries/${item.id}`, "PATCH", { changes: { favorite: !item.favorite } })}>{item.favorite ? "★" : "☆"}</button>
+                <button disabled={!writable} onclick={() => mutate(`entries/${item.id}`, "PATCH", { changes: { hidden: !item.hidden } })}>{item.hidden ? "Restaurar" : "Ocultar"}</button>
+                <button disabled={!writable} onclick={() => openEditor("edit", item)}>Editar</button>
+                <button class="danger" disabled={!writable} onclick={() => openEditor("delete-tool", item)}>Borrar</button>
+              </div>
             </div>
-          {:else}<p class="muted">Sin herramientas en esta categoría.</p>{/each}
-        {/if}
-      </section>
-    {/if}
-  {/each}
-  <details class="box category">
+          {/each}
+        </details>
+      {/if}
+    {/each}
+  </div>
+  <details class="box stats-panel">
     <summary>Estadísticas de herramientas</summary>
     <p>Uso global por procedencia: evidencias distintas, informes que citan la herramienta y ejecuciones reales. No se cuentan clics.</p>
     {#if statsError}<p role="alert">{statsError}</p>{/if}
@@ -314,7 +318,7 @@
     {/if}
     <div class="actions">
       <button class="primary" disabled={!writable} onclick={() => openEditor("edit", detail)}>Editar ficha</button>
-      <button disabled={!writable || !copyTargets.length} onclick={() => openEditor("copy", detail)}>Copiar a {scopeNames[scope === "people" ? "companies" : "people"]}</button>
+      <button disabled={!writable} onclick={() => openEditor("copy", detail)}>Copiar a {scopeNames[scope === "people" ? "companies" : "people"]}</button>
       <button disabled={!writable} onclick={() => mutate(`entries/${detail?.id}`, "PATCH", { changes: { hidden: !detail?.hidden } })}>{detail.hidden ? "Restaurar" : "Ocultar"}</button>
       <button class="danger" disabled={!writable} onclick={() => openEditor("delete-tool", detail)}>Borrar definitivamente</button>
     </div>
@@ -335,42 +339,53 @@
   {/if}
 </Modal>
 
-<Modal bind:open={editorOpen} title={editor === "new" ? "Añadir herramienta" : editor === "edit" ? "Editar ficha" : editor === "bulk" ? "Editar selección" : editor === "category" ? editorId ? "Renombrar categoría" : "Nueva categoría" : editor === "copy" ? "Copiar ficha" : editor === "delete-category" ? "Eliminar categoría" : editor === "reset" ? "Reiniciar estadísticas" : "Borrar herramienta"} eyebrow={scopeNames[scope]} wide={editor === "new" || editor === "edit" || editor === "bulk"}>
+<Modal bind:open={editorOpen} title={editor === "new" ? "Añadir herramienta" : editor === "edit" ? "Editar ficha" : editor === "bulk" ? "Editar selección" : editor === "copy" ? "Copiar ficha" : editor === "reset" ? "Reiniciar estadísticas" : "Borrar herramienta"} eyebrow={scopeNames[scope]} wide={editor === "new" || editor === "edit" || editor === "bulk"}>
   {#if problem}<p role="alert">{problem}</p>{#if editor !== "reset"}<button onclick={acceptNewRevision}>Recargar revisión conservando la edición</button>{/if}{/if}
   {#if editorOpen}
     {#if editor === "new" || editor === "edit" || editor === "bulk"}
-      <KnowledgeToolForm initial={seed} {categories} busy={busy || !!snapshot.error} bulk={editor === "bulk"} changesOnly={editor === "edit"} onsave={saveTool} />
+      <KnowledgeToolForm initial={seed} busy={busy || !!snapshot.error} bulk={editor === "bulk"} changesOnly={editor === "edit"} onsave={saveTool} />
     {:else}
       <form onsubmit={submitAction}>
-        {#if editor === "category"}<label class="field"><span>Nombre de categoría</span><input bind:value={categoryName} maxlength="250" required /></label>{/if}
         {#if editor === "copy"}<p>La ficha se copia con un nuevo ID. Los cambios posteriores serán independientes.</p>{/if}
-        {#if editor === "delete-category"}<p>Se eliminará «{categoryName}». Sus fichas se conservan; selecciona su nuevo destino si tiene herramientas.</p>{/if}
-        {#if editor === "delete-tool"}<p>Se eliminará «{categoryName}» del catálogo actual. Referencias históricas en expedientes, informes y metodología se conservan.</p>{/if}
+        {#if editor === "delete-tool"}<p>Se eliminará «{recordName}» del catálogo actual. Referencias históricas en expedientes, informes y metodología se conservan.</p>{/if}
         {#if editor === "reset"}<p>Se fija un nuevo punto de corte local para ambos ámbitos. No se borran evidencias, informes ni ejecuciones anteriores.</p>{/if}
-        {#if editor === "copy" || editor === "delete-category" && scoped.some(entry => entry.category_id === editorId)}
-          <label class="field"><span>Categoría de destino</span><select bind:value={targetCategory} required>
-            <option value="" disabled>Selecciona explícitamente el destino</option>
-            {#each (editor === "copy" ? copyTargets : categories.filter(category => category.id !== editorId)) as category (category.id)}<option value={category.id}>{category.name}</option>{/each}
-          </select></label>
-        {/if}
-        <div class="actions"><button class={editor === "delete-category" || editor === "delete-tool" || editor === "reset" ? "danger" : "primary"} disabled={busy || (editor !== "reset" && !!snapshot.error)}>{editor === "category" ? "Guardar categoría" : editor === "copy" ? "Confirmar copia" : "Confirmar"}</button><button type="button" onclick={() => { editorOpen = false; }}>Cancelar</button></div>
+        <div class="actions"><button class={editor === "delete-tool" || editor === "reset" ? "danger" : "primary"} disabled={busy || (editor !== "reset" && !!snapshot.error)}>{editor === "copy" ? "Confirmar copia" : "Confirmar"}</button><button type="button" onclick={() => { editorOpen = false; }}>Cancelar</button></div>
       </form>
     {/if}
   {/if}
 </Modal>
 
 <style>
-  .toolbar { position: sticky; top: 0; z-index: 1; }
-  .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--space-3); }
-  .toolbar .actions, .category, .facts, .actions { margin-top: var(--space-3); }
-  .sectionhead h2 { min-width: 0; }
-  .sectionhead h2 button { text-align: left; white-space: normal; }
-  .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
-  .tool-row > .actions, .sectionhead > .actions { margin: 0; margin-left: auto; }
-  .tool-name { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
-  .tool-name a { margin-inline-end: var(--space-2); }
-  .badges { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .facts { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .catalog-toolbar { background: #111925; border: 1px solid #3c4c62; border-radius: var(--radius); padding: 18px 20px 14px; margin-bottom: 22px; }
+  .catalog-query { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(150px, 1fr)); gap: 14px 16px; }
+  .catalog-query .search { grid-row: span 1; }
+  .toolbar-field { display: flex; flex-direction: column; gap: 6px; font: 650 12px/1.4 var(--sans); color: #c1cde0; }
+  .toolbar-field input, .toolbar-field select { margin: 0; min-height: var(--control-h); font: 400 14px/1.4 var(--sans); }
+  .catalog-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 18px; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+  .catalog-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+  .catalog-toggles label { display: inline-flex; align-items: center; gap: 8px; color: #c1cde0; }
+  .catalog-actions button { min-height: 38px; }
+  .catalog-list { padding: 22px 24px; }
+  .cataloggroup { margin: 0 0 20px; }
+  .cataloggroup:last-child { margin-bottom: 0; }
+  .cataloggroup summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; padding: 10px 14px; background: #48e9f209; border-left: 3px solid var(--b); color: var(--b); font: 700 13px/1.4 var(--mono); letter-spacing: .2px; list-style: none; }
+  .cataloggroup summary::before { content: "▶"; margin-right: 8px; font-size: 10px; transition: transform .15s; }
+  .cataloggroup[open] summary::before { transform: rotate(90deg); }
+  .cataloggroup summary > span:first-child { flex: 1; }
+  .catalogrow { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(80px, auto) minmax(160px, 230px) auto; align-items: center; gap: 12px 16px; padding: 14px 4px; border-bottom: 1px solid var(--line); min-width: 0; }
+  .catalogrow > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .catalogrow .small { margin-top: 3px; }
+  .muted-row { opacity: .72; }
+  .tool-link { color: var(--b); font-weight: 700; font-size: 14px; text-decoration: none; }
+  .tool-link:hover { color: var(--a); text-decoration: underline; }
+  .official { margin-left: 6px; text-decoration: none; }
+  .state { justify-self: start; }
+  .row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .row-actions button { min-height: 34px; padding: 7px 11px; font-size: 12px; }
+  .row-actions .fav { color: var(--a); font-size: 17px; line-height: 1; min-width: 36px; }
+  .stats-panel summary { cursor: pointer; color: var(--b); font-weight: 700; }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
   .text-block { white-space: pre-wrap; overflow-wrap: anywhere; }
   p code, p a { overflow-wrap: anywhere; }
+  @media (max-width: 1250px) { .catalogrow { grid-template-columns: minmax(0, 1fr) auto; } .catalogrow .state { grid-column: 1; } .row-actions { grid-column: 2; grid-row: 1 / span 2; flex-wrap: wrap; } .catalog-query { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

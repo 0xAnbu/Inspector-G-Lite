@@ -13,6 +13,7 @@ Monolito local FastAPI + Svelte/TypeScript. Un proceso, un investigador, solo lo
 | `knowledge*.py` | Catálogo y metodología JSON: revisión por huella, bloqueo, escritura temporal + fsync + reemplazo atómico; progreso en SQLite |
 | `evidence*.py`, `graph.py` | Evidencias, observaciones, adjuntos con SHA-256, agrupación conservadora, grafo proyectado + correcciones persistidas |
 | `execution.py`, `engines.py`, `sandbox.py`, `install_tools.py` | Ejecutor de motores con registro estático, sin shell, aislado con bwrap/prlimit sin red; historial con estados |
+| `credentials.py` | Credenciales de GHunt y claves de h8mail: archivos 0600 en `credentials/`, nunca devueltas por la API ni pasadas por argv |
 | `investigation.py`, `statistics.py` | Agregados de Investigar, recomendaciones por reglas simples, métricas derivadas con punto de corte |
 | `reports*.py` | Informes editables con instantánea, impresión HTML, PDF guardado |
 | `portability*.py` | Exportar/importar expediente ZIP y copia/restauración validada con recuperación |

@@ -45,12 +45,6 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class Category(Model):
-    id: Identifier
-    scope: Scope
-    name: Title
-
-
 class Template(Model):
     input_type: InputType
     url: URL
@@ -72,7 +66,6 @@ class Template(Model):
 class Entry(Model):
     id: Identifier
     scope: Scope
-    category_id: Identifier
     name: Title
     aliases: list[Title] = Field(default_factory=list, max_length=100)
     description: Text = ""
@@ -140,18 +133,11 @@ def unique(values, label):
 
 class Catalog(Model):
     schema_version: Literal[1]
-    categories: list[Category] = Field(max_length=1000)
     entries: list[Entry] = Field(max_length=10_000)
 
     @model_validator(mode="after")
     def references(self):
-        unique((category.id for category in self.categories), "IDs de categoría")
         unique((entry.id for entry in self.entries), "IDs de ficha")
-        unique(((row.scope, row.name.casefold()) for row in self.categories), "nombres de categoría en el ámbito")
-        categories = {category.id: category.scope for category in self.categories}
-        for entry in self.entries:
-            if categories.get(entry.category_id) != entry.scope:
-                raise ValueError(f"La categoría de {entry.id} no existe en el mismo ámbito")
         return self
 
 
@@ -217,13 +203,9 @@ def render(document: Model) -> bytes:
     if not isinstance(document, Catalog):
         return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     encode = lambda value: json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
-    lines = ['{', '  "schema_version": 1,', '  "categories": [']
-    for key in ("categories", "entries"):
-        ordered = sorted(data[key], key=lambda row: row["id"])
-        lines.extend("    " + encode(row) + ("," if index + 1 < len(ordered) else "")
-                     for index, row in enumerate(ordered))
-        if key == "categories":
-            lines.extend(['  ],', '  "entries": ['])
+    lines = ['{', '  "schema_version": 1,', '  "entries": [']
+    ordered = sorted(data["entries"], key=lambda row: row["id"])
+    lines.extend("    " + encode(row) + ("," if index + 1 < len(ordered) else "") for index, row in enumerate(ordered))
     return ("\n".join([*lines, '  ]', '}']) + "\n").encode("utf-8")
 
 

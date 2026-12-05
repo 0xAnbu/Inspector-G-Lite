@@ -17,6 +17,44 @@
   let confirming = $state(false);
   let strategy = $state<"reject" | "copy" | "replace">("reject");
   let busy = $state(false);
+  type Secrets = { h8mail: Record<string, boolean>; ghunt: { configured: boolean } };
+  let secrets = $state<Secrets>();
+  let keyValues = $state<Record<string, string>>({});
+  let ghuntMethod = $state("companion");
+  let ghuntSecret = $state("");
+  const KEY_LABELS: Record<string, string> = {
+    hibp: "Have I Been Pwned", hunterio: "Hunter.io", emailrep: "EmailRep", intelx_key: "Intelligence X",
+    snusbase_token: "Snusbase (token)", snusbase_url: "Snusbase (URL)", dehashed_email: "DeHashed (correo)",
+    dehashed_key: "DeHashed (clave)", breachdirectory_user: "BreachDirectory (usuario)",
+    breachdirectory_pass: "BreachDirectory (contraseña)", weleakinfo_pub: "WeLeakInfo (pública)", weleakinfo_priv: "WeLeakInfo (privada)",
+  };
+
+  async function loadSecrets() { secrets = await request<Secrets>("/api/credentials"); }
+  async function saveKeys(event: SubmitEvent) {
+    event.preventDefault(); busy = true; error = "";
+    try {
+      const values = Object.fromEntries(Object.entries(keyValues).filter(([, v]) => v.trim()));
+      secrets = await request<Secrets>("/api/credentials/h8mail", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }) });
+      keyValues = {}; message = "Claves de h8mail guardadas.";
+    } catch (e) { error = (e as Error).message; } finally { busy = false; }
+  }
+  async function removeKey(key: string) {
+    busy = true;
+    try { secrets = await request<Secrets>("/api/credentials/h8mail", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: { [key]: null } }) }); }
+    catch (e) { error = (e as Error).message; } finally { busy = false; }
+  }
+  async function ghuntLogin(event: SubmitEvent) {
+    event.preventDefault(); busy = true; error = "";
+    try {
+      secrets = await request<Secrets>("/api/credentials/ghunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: ghuntMethod, secret: ghuntSecret }) });
+      ghuntSecret = ""; message = "Credenciales de GHunt configuradas.";
+    } catch (e) { error = (e as Error).message; } finally { busy = false; }
+  }
+  async function ghuntRemove() {
+    busy = true;
+    try { await request("/api/credentials/ghunt", { method: "DELETE" }); await loadSecrets(); message = "Credenciales de GHunt eliminadas."; }
+    catch (e) { error = (e as Error).message; } finally { busy = false; }
+  }
 
   async function load() {
     try {
@@ -25,7 +63,7 @@
       health = await request<Health>("/api/health");
     } catch (e) { error = (e as Error).message; }
   }
-  onMount(() => { void load(); });
+  onMount(() => { void load(); void loadSecrets(); });
 
   async function recheck() {
     busy = true;
@@ -90,13 +128,38 @@
       {/each}
     </tbody>
   </table>
-  <p class="small">Reparación: ejecuta <code>./inspector-g repair</code> en Linux o reconstruye la imagen con Docker Compose desde el anfitrión. Ningún motor requiere credenciales en esta versión.</p>
+  <p class="small">Reparación: ejecuta <code>./inspector-g repair</code> en Linux o reconstruye la imagen con Docker Compose desde el anfitrión. Las credenciales se guardan sin cifrar, con permisos 0600, fuera del repositorio, y nunca se muestran.</p>
+  {#if secrets}
+  <div class="credentials">
+    <form class="cred" onsubmit={saveKeys}>
+      <h3>h8mail · claves de API (opcionales) <span class="badge">{Object.values(secrets.h8mail).filter(Boolean).length} configuradas</span></h3>
+      <p class="small">De los resultados solo se guardan los nombres de las fuentes de filtración; nunca contraseñas ni hashes.</p>
+      <details><summary>Configurar claves</summary><div class="keys">
+      {#each Object.entries(KEY_LABELS) as [key, label] (key)}
+        <label class="field">{label} {#if secrets.h8mail[key]}<span class="badge ok">Configurada</span>{/if}
+          <span class="row inline"><input type="password" autocomplete="off" bind:value={keyValues[key]} placeholder={secrets.h8mail[key] ? "Sustituir valor" : "Sin configurar"} />
+          {#if secrets.h8mail[key]}<button type="button" class="ghost danger" onclick={() => removeKey(key)}>Eliminar</button>{/if}</span></label>
+      {/each}
+      </div>
+      <button class="primary" disabled={busy}>Guardar claves</button></details>
+    </form>
+    <form class="cred" onsubmit={ghuntLogin}>
+      <h3>GHunt · sesión de Google {#if secrets.ghunt.configured}<span class="badge ok">Configurada</span>{:else}<span class="badge warn">Sin configurar</span>{/if}</h3>
+      <p class="small">Usa la extensión GHunt Companion o un token propio. El valor se guarda solo en la carpeta privada de datos.</p>
+      <label class="field">Método
+        <select bind:value={ghuntMethod}><option value="companion">Texto codificado de GHunt Companion</option><option value="oauth">Token OAuth</option><option value="master">Master token</option></select></label>
+      <label class="field">Credencial<textarea bind:value={ghuntSecret} required minlength="8" autocomplete="off"></textarea></label>
+      <div class="row"><button class="primary" disabled={busy}>Configurar GHunt</button>
+        {#if secrets.ghunt.configured}<button type="button" class="danger" disabled={busy} onclick={ghuntRemove}>Eliminar credenciales</button>{/if}</div>
+    </form>
+  </div>
+  {/if}
 </section>
 
-<section class="box" aria-labelledby="catalog-local"><h2 id="catalog-local">Catálogo</h2><KnowledgeCatalogControls /></section>
+<section class="box" aria-label="Catálogo"><KnowledgeCatalogControls /></section>
 
 <section class="box" aria-labelledby="data-local">
-  <h2 id="data-local">Datos y copias</h2>
+  <div class="sectionhead"><h2 id="data-local">Datos y copias</h2></div>
   {#if health}
     <dl class="kv">
       <dt>Carpeta de datos</dt><dd>{health.data_dir}</dd>
@@ -110,8 +173,10 @@
     <button type="button" disabled={busy} onclick={() => download("/api/portability/backup", "inspector-g-copia.zip")}>Crear copia de seguridad</button>
     <button type="button" disabled={busy || !caseId} onclick={() => download(`/api/cases/${caseId}/export`, "expediente.zip")}>Exportar expediente activo</button>
   </div>
-  <label class="field">Importar expediente (ZIP)<input type="file" accept=".zip" onchange={(e) => review("case", e)} disabled={busy} /></label>
-  <label class="field">Restaurar copia de seguridad (ZIP)<input type="file" accept=".zip" onchange={(e) => review("restore", e)} disabled={busy} /></label>
+  <div class="row files">
+    <label class="file-button">Importar expediente (ZIP)…<input type="file" accept=".zip" onchange={(e) => review("case", e)} disabled={busy} /></label>
+    <label class="file-button">Restaurar copia de seguridad (ZIP)…<input type="file" accept=".zip" onchange={(e) => review("restore", e)} disabled={busy} /></label>
+  </div>
   {#if pending}
     <div class="hint" role="region" aria-label="Vista previa de importación">
       <p>Validado: {pending.file.name}. {pending.kind === "restore" ? "Sustituirá los datos actuales tras confirmar." : pending.review.collision ? "Ya existe un expediente con el mismo identificador." : "No hay conflicto."}</p>
@@ -141,6 +206,17 @@
 </Modal>
 
 <style>
+  .credentials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 18px; align-items: start; }
+  .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin: 14px 0; }
+  .files { margin-top: 14px; }
+  .file-button { position: relative; display: inline-flex; align-items: center; min-height: var(--control-h); padding: 10px 16px; border: 1px solid var(--edge); background: var(--soft); color: var(--b); font: 650 13px/1.25 var(--sans); cursor: pointer; border-radius: var(--radius); }
+  .file-button:hover, .file-button:focus-within { border-color: var(--b); }
+  .file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  dl.kv { display: grid; grid-template-columns: 145px minmax(0, 1fr); gap: 8px 14px; margin: 0 0 16px; }
+  dl.kv dt { color: #9aaac0; } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+  .cred { border-top: 1px solid var(--line); padding-top: 14px; }
+  .inline { display: flex; gap: 10px; align-items: center; }
+  .inline input { flex: 1; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
   .sectionhead { display: flex; justify-content: space-between; align-items: center; }

@@ -10,6 +10,7 @@ from os import environ
 from pathlib import Path
 import re
 import sqlite3
+from types import SimpleNamespace
 import subprocess
 import sys
 import unicodedata
@@ -297,10 +298,13 @@ def migrate(sources):
                             "actions": "Contrasta una segunda fuente independiente. Si se afirma una vinculación, conserva la evidencia que la nombra de forma explícita.",
                             "expected": "Evidencia independiente o limitación documentada.", "next": "Si no hay respaldo, deja la vinculación pendiente."},
                        ]})
-    catalog = Catalog(schema_version=1, categories=list(categories.values()), entries=entries)
+    # Historical migration output: the inventory still had its own categories (merged into data types later).
+    legacy = {"schema_version": 1, "categories": [dict(row) for row in categories.values()], "entries": entries}
+    catalog = SimpleNamespace(categories=[SimpleNamespace(**row) for row in legacy["categories"]],
+                              entries=[SimpleNamespace(**row) for row in entries])
     method = Methodology(schema_version=1, guidance=guidance, routes=routes)
     coverage = coverage_map(tables, data, sources, catalog, method, annotations, additions)
-    return {"catalog/tools.json": render(catalog), "catalog/methodology.json": render(method),
+    return {"catalog/tools.json": without_categories(json.dumps(legacy).encode("utf-8")), "catalog/methodology.json": render(method),
             "docs/knowledge-coverage.json": (json.dumps(coverage, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
 
 
@@ -356,6 +360,20 @@ def coverage_map(tables, data, sources, catalog, methodology, annotations, addit
     }
 
 
+def without_categories(raw: bytes) -> bytes:
+    """Lite merged categories into data types: the old category name is kept as a note of each entry."""
+    sys.path.insert(0, str(ROOT))
+    from inspector_g.lite.knowledge_documents import Catalog, render
+    data = json.loads(raw)
+    names = {row["id"]: row["name"] for row in data.pop("categories", [])}
+    for entry in data["entries"]:
+        old = names.get(entry.pop("category_id", None))
+        if old:
+            note = f"Categoría original del inventario: {old}."
+            entry["notes"] = (entry["notes"] + "\n" if entry.get("notes") else "") + note
+    return render(Catalog.model_validate(data))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -381,16 +399,25 @@ def main():
             print(item, file=sys.stderr)
         return 1
     outputs = migrate(sources)
+    tools = next(key for key in outputs if key.endswith("tools.json"))
+    outputs[tools] = without_categories(outputs[tools])
     if args.write:
         for relative, raw in outputs.items():
             (ROOT / relative).write_bytes(raw)
         return 0
-    mismatch = [relative for relative, raw in outputs.items()
-                if not (ROOT / relative).is_file() or (ROOT / relative).read_bytes() != raw]
+    # The coverage index is static (R156); catalog and methodology are edited afterwards (R142), so for them
+    # the check is that every migrated record still exists or was deliberately removed (reported, not hidden).
+    static = [relative for relative in outputs if relative.startswith("docs/")]
+    mismatch = [relative for relative in static
+                if not (ROOT / relative).is_file() or (ROOT / relative).read_bytes() != outputs[relative]]
     if mismatch:
-        print("Difiere de la migración inicial: " + ", ".join(mismatch), file=sys.stderr)
+        print("Difiere del índice de cobertura inicial: " + ", ".join(mismatch), file=sys.stderr)
         return 1
-    print(f"Migración reproducida: {len(outputs)} artefactos idénticos")
+    migrated = {row["id"] for row in json.loads(outputs[tools])["entries"]}
+    current = {row["id"] for row in json.loads((ROOT / tools).read_text(encoding="utf-8"))["entries"]}
+    print(f"Índice de cobertura reproducido ({len(static)} artefactos). Fichas migradas presentes: "
+          f"{len(migrated & current)}/{len(migrated)}; añadidas después: {len(current - migrated)}; "
+          f"eliminadas después: {len(migrated - current)}.")
     return 0
 
 

@@ -46,13 +46,13 @@ def router(db: Database, knowledge: Knowledge) -> APIRouter:
         }
 
     @api.get('/investigation/recommendations')
-    def recommendations(scope: Scope, kind: InputType, category: str | None = None):
+    def recommendations(scope: Scope, kind: InputType):
         if scope not in TYPES[kind][1]:
             raise HTTPException(422, 'El tipo de dato no corresponde al ámbito seleccionado.')
         catalog = knowledge.catalog()
         entries = []
         adapters = set()
-        compatible_categories = set()
+        # The category of an external tool is the data type it accepts.
         for entry in catalog.entries:
             if entry.scope != scope or entry.hidden or entry.status == 'broken':
                 continue
@@ -60,15 +60,11 @@ def router(db: Database, knowledge: Knowledge) -> APIRouter:
                 if entry.adapter_id is not None:
                     adapters.add(entry.adapter_id)
             elif kind in entry.input_types:
-                compatible_categories.add(entry.category_id)
-                if category is None or entry.category_id == category:
-                    entries.append(entry)
+                entries.append(entry)
         entries.sort(key=lambda row: (not row.favorite, row.status != 'working', row.cost != 'free',
                                       _name(row.name), row.id))
-        categories = sorted((row for row in catalog.categories if row.id in compatible_categories),
-                            key=lambda row: (_name(row.name), row.id))
-        return {'adapters': sorted(adapters), 'categories': categories, 'entries': [
-            {'id': row.id, 'name': row.name, 'category_id': row.category_id, 'description': row.description,
+        return {'adapters': sorted(adapters), 'entries': [
+            {'id': row.id, 'name': row.name, 'description': row.description,
              'favorite': row.favorite, 'status': row.status, 'cost': row.cost,
              'url': row.url, 'template': row.template if row.template and row.template.input_type == kind else None}
             for row in entries

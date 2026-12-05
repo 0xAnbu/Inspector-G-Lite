@@ -253,3 +253,17 @@ def test_statistics_count_started_internal_history_not_queued_requests(report_cl
     checked(client.post("/api/statistics/reset", json={"confirm": True}))
     assert checked(client.get("/api/statistics?scope=people"))["tools"] == []
     assert checked(client.get(f"/api/statistics?case_id={case_id}&scope=people")) == scoped
+
+
+def test_new_case_starts_with_an_editable_report_titled_like_the_case(tmp_path):
+    from fastapi.testclient import TestClient
+    from inspector_g.lite.app import create_app
+
+    with TestClient(create_app(tmp_path / "data"), base_url="http://127.0.0.1:8765", headers={"X-Inspector-G": "1"}) as api:
+        case = api.post("/api/cases", json={"name": "Expediente Delta", "scope": "companies"}).json()
+        [report] = api.get(f"/api/cases/{case['id']}/reports?scope=companies").json()
+        assert report["title"] == "Expediente Delta"
+        detail = api.get(f"/api/cases/{case['id']}/reports/{report['id']}").json()
+        assert set(detail["sections"]) == {"summary", "scope", "evidence", "validation", "conclusions"}
+        assert "Expediente Delta" in detail["sections"]["summary"] and "Hipótesis" in detail["sections"]["conclusions"]
+        assert api.get(f"/api/cases/{case['id']}/reports?scope=people").json() == []

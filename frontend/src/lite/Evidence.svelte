@@ -79,9 +79,9 @@
 
 <section aria-labelledby="evidence-heading">
   <div class="sticky">
-    <header class="evidence-title">
+    <header class="title">
       <div>
-        <p class="eyebrow">02 / Corroboración</p>
+        <div class="eyebrow">02 / Corroboración</div>
         <h1 id="evidence-heading">Evidencias</h1>
         <p>Una ficha por hecho observado, múltiples herramientas y fuentes por ficha.</p>
       </div>
@@ -93,26 +93,26 @@
           <a class:current={!graph} href={href({view: undefined, evidence: undefined, add: undefined})} aria-current={!graph ? "page" : undefined}>Tarjetas</a>
           <a class:current={graph} href={href({view: "graph", evidence: undefined, add: undefined})} aria-current={graph ? "page" : undefined}>Grafo</a>
         </nav>
-        <label>Ámbito de evidencia
+        <label class="sr-label">Ámbito de evidencia
           <select value={effectiveScope} onchange={(event) => go({scope: event.currentTarget.value === scope ? undefined : event.currentTarget.value, evidence: undefined})}>
             <option value="people">Personas</option><option value="companies">Empresas</option>
           </select>
         </label>
         {#if !graph}
           <form onsubmit={(event) => { event.preventDefault(); go({q: search.trim(), evidence: undefined}); }}>
-            <label>Buscar evidencias
+            <label class="sr-label">Buscar evidencias
               <input type="search" bind:value={search} placeholder="Título, URL, fuente o herramienta…" />
             </label>
             <button type="submit">Buscar</button>
           </form>
-          <label>Estado de evidencia
+          <label class="sr-label">Estado de evidencia
             <select value={listState} onchange={(event) => go({state: event.currentTarget.value === "active" ? undefined : event.currentTarget.value, evidence: undefined})}>
               <option value="active">Activas</option>
               {#each Object.entries(states) as [id, label] (id)}<option value={id}>{label}</option>{/each}
               <option value="all">Todos los estados</option>
             </select>
           </label>
-          <label>Tipo de evidencia
+          <label class="sr-label">Tipo de evidencia
             <select value={currentKind} onchange={(event) => go({kind: event.currentTarget.value, evidence: undefined})}>
               <option value="">Todos los tipos</option>
               {#each [...new Set([...Object.keys(kinds).filter(id => id !== "evidence"), currentKind, ...cards.map(row => row.kind)])].filter(Boolean) as id (id)}
@@ -178,27 +178,26 @@
 {/if}
 
 <style>
-  .evidence-title { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
-  .evidence-title :is(h1,p) { margin-block: .35rem; }
-  .sticky { position: sticky; top: 0; z-index: 1; padding-block: .65rem; background: var(--bg); }
-  .filters, .filters form, .modes, .card-top, .card-foot { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
-  .filters { padding-block: .6rem; }
-  .filters label { display: grid; gap: .3rem; }
-  .modes a, .action { display: inline-flex; align-items: center; padding: .55rem .85rem; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
-  .modes a.current { border-color: var(--a); color: var(--a); font-weight: 700; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: .8rem; }
-  .card { position: relative; border: 1px solid var(--line); border-left: 3px solid var(--ok); background: var(--panel); border-radius: 13px; padding: 1rem; }
-  .card:hover, .card:focus-within { border-color: var(--a); }
-  .card.pending { border-left-color: var(--warn); }
-  .card.discarded { border-left-color: var(--bad); }
-  .card h3 { margin: .65rem 0 .4rem; overflow-wrap: anywhere; }
+  .sticky { margin-bottom: 22px; }
+  .sticky .title { margin-bottom: 16px; }
+  .filters, .filters form, .modes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .filters form { flex: 1 1 22rem; }
+  .filters form label { flex: 1; min-width: 0; }
+  .filters input[type=search] { width: 100%; }
+  .filters select { min-width: 11rem; margin: 0; }
+  .filters input { margin: 0; }
+  .sr-label { font-size: 0; }
+  .sr-label > :is(input, select) { font-size: 14px; }
+  .modes { gap: 0; }
+  .modes a { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 10px 16px; border: 1px solid var(--edge); background: var(--soft); color: var(--muted); text-decoration: none; font-weight: 650; font-size: 13px; }
+  .modes a + a { border-left: 0; }
+  .modes a.current { border-color: var(--a); color: var(--a); background: #e8ff4812; box-shadow: inset 0 -2px var(--a); }
+  .action { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 10px 16px; text-decoration: none; }
   .card h3 a { color: var(--text); text-decoration: none; }
   .card h3 a::after { content: ""; position: absolute; inset: 0; }
-  .card-top, .card-foot { justify-content: space-between; align-items: center; }
-  .card-foot { color: var(--muted); font-size: .88rem; }
-  .url { color: var(--a); overflow-wrap: anywhere; }
-  .counter { position: relative; z-index: 1; background: transparent; padding: 0; min-height: 0; border: 0; border-bottom: 1px dashed currentColor; color: inherit; cursor: help; font: inherit; }
-  .tooltip { position: absolute; visibility: hidden; width: max-content; max-width: 16rem; inset: auto auto calc(100% + .4rem) 50%; transform: translateX(-50%); background: var(--control); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: .45rem .6rem; overflow-wrap: anywhere; }
+  .url { color: var(--b); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; margin: 0; }
+  .counter { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; background: transparent; padding: 0; min-height: 0; border: 0; color: var(--b); cursor: help; font: inherit; }
+  .tooltip { position: absolute; visibility: hidden; width: max-content; max-width: 16rem; inset: auto auto calc(100% + .4rem) 50%; transform: translateX(-50%); background: #172231; color: var(--text); border: 1px solid var(--b); padding: .45rem .6rem; overflow-wrap: anywhere; }
   .counter:is(:hover,:focus) .tooltip { visibility: visible; }
   .error { color: var(--bad); }
   .empty { margin-top: .65rem; }

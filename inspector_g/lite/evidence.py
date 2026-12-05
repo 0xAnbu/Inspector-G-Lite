@@ -217,7 +217,7 @@ def _ingest(conn, *, case_id, scope, kind, title, description, url, tool_id, too
     resource = canonical_url(url)
     source = _source(source, url)
     description = text(description, limit=16000, required=True)
-    title = text(title, limit=300) or (urlsplit(resource).netloc if resource else "") or description[:100]
+    title = text(title, limit=300) or description[:100] or (urlsplit(resource).netloc if resource else "")
     if not (resource or source or automatic):
         raise invalid("Indica una procedencia si no hay URL")
     tool_id = text(tool_id, limit=180)

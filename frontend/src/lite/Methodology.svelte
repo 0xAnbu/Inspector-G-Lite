@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from "./confirm.svelte";
   import Modal from "../components/ui/Modal.svelte";
   import { json, request, type Scope } from "./api";
   import { errorText, knowledgeApi, param, scopeNames, types, withParam, type Catalog, type InputType, type Method,
@@ -139,7 +140,7 @@
 {#if snapshot.data}
   <nav class="route-tabs" aria-label="Rutas metodológicas">
     {#each routes as route (route.id)}
-      <a class="ghost" href={withParam("#/metodologia", "route", route.id)} aria-current={active?.id === route.id ? "page" : undefined}>{route.title}</a>
+      <a class="route-tab" href={withParam("#/metodologia", "route", route.id)} aria-current={active?.id === route.id ? "page" : undefined}>{route.title}</a>
     {:else}<p class="empty">Este ámbito aún no tiene rutas.</p>{/each}
   </nav>
   <details class="box block">
@@ -166,8 +167,10 @@
     {:else if !caseId}<p class="hint">Selecciona un expediente para guardar el progreso y añadir evidencias.</p>{/if}
     <div class="steps">
       {#each active.steps as step, index (step.id)}
-        <article class="card">
-          <div class="step-header"><span class="badge">{String(index + 1).padStart(2, "0")}</span><h3>{step.title}</h3>
+        <article class="step">
+          <span class="stepnum" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+          <div class="step-body">
+          <div class="step-header"><h3><span class="sr-only">Paso {index + 1}: </span>{step.title}</h3>
             {#if caseId}<label class="inline"><input type="checkbox" checked={!!step.id && done.has(step.id)} disabled={!writable} onchange={(event) => {
               const checked = event.currentTarget.checked;
               event.currentTarget.checked = !!step.id && done.has(step.id);
@@ -186,6 +189,7 @@
               {/each}
             </div>
           {/if}
+          </div>
         </article>
       {:else}<p class="empty">Sin pasos en esta ruta.</p>{/each}
     </div>
@@ -209,7 +213,7 @@
           <div class="actions">
             <button type="button" disabled={index === 0} onclick={() => move(index, -1)} aria-label={`Subir paso ${index + 1}`}>↑ Subir</button>
             <button type="button" disabled={index === draft.steps.length - 1} onclick={() => move(index, 1)} aria-label={`Bajar paso ${index + 1}`}>↓ Bajar</button>
-            <button type="button" class="danger" onclick={() => { if (!step.id || window.confirm("¿Eliminar el paso y su progreso al guardar la ruta?")) draft.steps.splice(index, 1); }}>Quitar paso</button>
+            <button type="button" class="danger" onclick={async () => { if (!step.id || await confirmAction("¿Eliminar el paso y su progreso al guardar la ruta?")) draft.steps.splice(index, 1); }}>Quitar paso</button>
           </div>
           <label class="field"><span>Título del paso</span><input bind:value={step.title} maxlength="250" required /></label>
           <label class="field"><span>Objetivo</span><textarea bind:value={step.objective} maxlength="60000" rows="2"></textarea></label>
@@ -229,11 +233,18 @@
 </Modal>
 
 <style>
-  .route-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .route-tabs > a { display: inline-flex; align-items: center; padding: 0 var(--space-3); min-height: var(--control-h); text-decoration: none; }
-  .route-tabs > a[aria-current="page"] { border-color: var(--a); color: var(--a); }
+  .route-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .route-tab { display: inline-flex; align-items: center; padding: 10px 14px; min-height: var(--control-h); text-decoration: none; font: 650 12px/1.25 var(--sans); color: var(--text); background: var(--soft); border: 1px solid var(--edge); border-radius: var(--radius); }
+  .route-tab:hover { border-color: var(--b); color: var(--b); }
+  .route-tab[aria-current="page"] { background: #e8ff4815; border-color: var(--a); color: var(--a); box-shadow: inset 0 -2px var(--a); }
+  .step { display: grid; grid-template-columns: 52px minmax(0, 1fr); padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .step:last-child { border-bottom: 0; }
+  .stepnum { color: var(--b); border-left: 3px solid var(--pink); padding-left: 12px; font: 700 26px/1.4 var(--mono); }
+  .step-body { min-width: 0; padding-left: 14px; }
+  .step-body p { margin: 6px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .block, .steps, .progress { margin-top: var(--space-3); }
-  .steps { display: grid; gap: var(--space-3); }
+  .steps { display: grid; gap: 0; }
   .step-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .step-header h3 { margin: 0; }
   .step-header label { margin-left: auto; }

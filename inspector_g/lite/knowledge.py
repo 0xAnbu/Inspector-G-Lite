@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 
 from inspector_g.lite.db import Database, new_id, require_case
 from inspector_g.lite.knowledge_documents import (
-    MAX_BYTES, Catalog, Category, Document, Entry, Guidance, Methodology, Route, Scope,
+    MAX_BYTES, Catalog, Document, Entry, Guidance, Methodology, Route, Scope,
     parse_json, render, revision, validated,
 )
 
@@ -77,7 +77,7 @@ def incoming(body):
 def import_changes(current, candidate):
     changes = []
     records = {}
-    for key, group in (("categories", "category"), ("entries", "entry")):
+    for key, group in (("entries", "entry"),):
         left = {record.id: record for record in getattr(current, key)}
         right = {record.id: record for record in getattr(candidate, key)}
         records[key] = (left, right)
@@ -190,7 +190,7 @@ def router(db: Database, directory: Path, *, knowledge: Knowledge | None = None)
                     continue
                 if decision != allowed:
                     raise HTTPException(422, f"Decisión no válida para {change['id']}")
-                left, right = records["categories" if change["kind"] == "category" else "entries"]
+                left, right = records["entries"]
                 identifier = change["id"]
                 if identifier in right:
                     left[identifier] = right[identifier]
@@ -204,6 +204,8 @@ def router(db: Database, directory: Path, *, knowledge: Knowledge | None = None)
         with lock:
             current = catalog.require(version)
             entry = validated(Entry, {**fields(body, "changes", EDITABLE_ENTRY), "id": new_id(), "scope": scope})
+            if not entry.input_types:
+                raise HTTPException(422, "Indica al menos una categoría")
             return catalog.save(updated_document(current, entries=[*current.entries, entry]), version)
 
     @api.patch("/catalog/{scope}/entries/{entry_id}")
@@ -213,6 +215,8 @@ def router(db: Database, directory: Path, *, knowledge: Knowledge | None = None)
             current = catalog.require(version)
             old = find(current.entries, scope, entry_id)
             entry = merge(old, fields(body, "changes", EDITABLE_ENTRY))
+            if "input_types" in body["changes"] and not entry.input_types:
+                raise HTTPException(422, "Indica al menos una categoría")
             return catalog.save(updated_document(current, entries=replacing(current.entries, {entry_id: entry})), version)
 
     @api.post("/catalog/{scope}/entries/bulk")
@@ -237,7 +241,7 @@ def router(db: Database, directory: Path, *, knowledge: Knowledge | None = None)
         with lock:
             current = catalog.require(version)
             old = find(current.entries, scope, entry_id)
-            entry = merge(old, {"id": new_id(), "scope": target, "category_id": body.get("category_id")})
+            entry = merge(old, {"id": new_id(), "scope": target})
             return catalog.save(updated_document(current, entries=[*current.entries, entry]), version)
 
     @api.delete("/catalog/{scope}/entries/{entry_id}")
@@ -248,41 +252,6 @@ def router(db: Database, directory: Path, *, knowledge: Knowledge | None = None)
             current = catalog.require(version)
             find(current.entries, scope, entry_id)
             return catalog.save(updated_document(current, entries=replacing(current.entries, {entry_id: None})), version)
-
-    @api.post("/catalog/{scope}/categories")
-    def create_category(scope: Scope, body: dict):
-        version = expected(body)
-        with lock:
-            current = catalog.require(version)
-            category = validated(Category, {"id": new_id(), "scope": scope, "name": body.get("name")})
-            return catalog.save(updated_document(current, categories=[*current.categories, category]), version)
-
-    @api.patch("/catalog/{scope}/categories/{category_id}")
-    def edit_category(scope: Scope, category_id: str, body: dict):
-        version = expected(body)
-        with lock:
-            current = catalog.require(version)
-            category = merge(find(current.categories, scope, category_id), {"name": body.get("name")})
-            return catalog.save(updated_document(current, categories=replacing(current.categories, {category_id: category})), version)
-
-    @api.delete("/catalog/{scope}/categories/{category_id}")
-    def delete_category(scope: Scope, category_id: str, body: dict):
-        confirmed(body)
-        version = expected(body)
-        with lock:
-            current = catalog.require(version)
-            find(current.categories, scope, category_id)
-            occupied = [entry for entry in current.entries if entry.category_id == category_id]
-            replacements = {}
-            if occupied:
-                target = body.get("reassign_to")
-                if not isinstance(target, str) or target == category_id:
-                    raise HTTPException(422, "Selecciona explícitamente otra categoría para estas herramientas")
-                find(current.categories, scope, target)
-                replacements = {entry.id: merge(entry, {"category_id": target}) for entry in occupied}
-            return catalog.save(updated_document(current,
-                categories=replacing(current.categories, {category_id: None}),
-                entries=replacing(current.entries, replacements)), version)
 
     @api.get("/methodology")
     def get_methodology():

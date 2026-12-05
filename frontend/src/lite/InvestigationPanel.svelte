@@ -4,14 +4,14 @@
 
   type FileInfo = { id: string; name: string; media_type: string; size: number; sha256: string };
   type Query = {
-    kind: InputType | ""; value: string; context: string; category: string;
+    kind: InputType | ""; value: string; context: string;
     file: File | null; original: FileInfo | null; selection: string[] | null; advanced: boolean;
   };
   type Replay = { scope: Scope; form: Query };
   type Session = { form: Query; replay: Replay | null; historyScope: Scope | "all"; historyOpen: boolean };
   const drafts = new Map<string, Session>();
   const blank = (kind: Query["kind"] = ""): Query => ({
-    kind, value: "", context: "", category: "", file: null, original: null, selection: null, advanced: false,
+    kind, value: "", context: "", file: null, original: null, selection: null, advanced: false,
   });
 </script>
 
@@ -20,7 +20,7 @@
   import Modal from "../components/ui/Modal.svelte";
   import { json, request, routeParams } from "./api";
   import { costs, errorText, scopeNames, statuses, templateDestination, types,
-    type Category, type Cost, type Progress, type Route, type Snapshot, type Statistics, type Status, type Template,
+    type Cost, type Progress, type Route, type Snapshot, type Statistics, type Status, type Template,
     type Method } from "./knowledge";
 
   let { caseId, scope }: { caseId: string; scope: Scope } = $props();
@@ -39,9 +39,9 @@
     ended_at: string | null; error: string | null; state: keyof typeof states };
   type Engine = { id: string; name: string; input_types: InputType[]; pin: string; version: string | null;
     available: boolean; blocked: boolean; reason: string | null; network: boolean; cost: Cost | null };
-  type Recommendation = { id: string; name: string; category_id: string; description: string; favorite: boolean;
+  type Recommendation = { id: string; name: string; description: string; favorite: boolean;
     status: Status | null; cost: Cost | null; url: string | null; template: Template | null };
-  type Recommendations = { adapters: string[]; categories: Category[]; entries: Recommendation[] };
+  type Recommendations = { adapters: string[]; entries: Recommendation[] };
   type Group = { id: string; title: string; state: "pending" | "validated"; observation_count: number;
     tool_count: number; tool_names: string[] };
   type Dashboard = { counts: Record<"active" | "observations" | "validated" | "pending", number>; groups: Group[];
@@ -89,9 +89,9 @@
   const matching = $derived(inventory.filter(engine => form.kind && engine.input_types.includes(form.kind)));
   const eligible = $derived(matching.filter(engine => !engineBlock(engine)));
   const selection = $derived(form.selection === null
-    ? eligible.filter(engine => engine.cost === "free").map(engine => engine.id)
+    ? eligible.filter(engine => engine.cost === "free" && !engine.network).map(engine => engine.id)
     : eligible.filter(engine => form.selection?.includes(engine.id)).map(engine => engine.id));
-  const visibleRecommendations = $derived(recommendations?.entries.filter(row => !form.category || row.category_id === form.category) ?? []);
+  const visibleRecommendations = $derived(recommendations?.entries ?? []);
   const inFlight = $derived(jobs.filter(active));
   const historyJobs = $derived(jobs.filter(job => draft.historyScope === "all" || job.scope === draft.historyScope));
   const route = $derived(routes.find(item => draft.form.kind && item.input_types.includes(draft.form.kind)) ??
@@ -102,10 +102,9 @@
 
   function engineBlock(engine: Engine) {
     if (!engine.available) return engine.reason || "Motor no disponible.";
-    if (engine.network) return "No se permite transmitir datos desde el ejecutor local.";
     if (!recommendations) return "No se ha podido confirmar la entrada del catálogo.";
     if (!recommendations.adapters.includes(engine.id)) return "Sin entrada activa en este ámbito del catálogo.";
-    if (engine.id === "phoneinfoga" && form.value.trim() && !form.value.trim().startsWith("+"))
+    if ((engine.id === "phoneinfoga" || engine.id === "ignorant") && form.value.trim() && !form.value.trim().startsWith("+"))
       return "Requiere número internacional con prefijo +.";
     return "";
   }
@@ -148,7 +147,6 @@
     recommendations = null;
     if (kind) void load<Recommendations>("Catálogo", `/api/investigation/recommendations?${new URLSearchParams({ scope: activeScope, kind })}`, data => {
       recommendations = data;
-      if (!data.categories.some(category => category.id === form.category)) form.category = "";
     }, controller.signal);
     return () => controller.abort();
   });
@@ -385,13 +383,13 @@
         <label class="engine" class:unavailable={Boolean(blocked)}>
           <input type="checkbox" checked={selection.includes(engine.id)} disabled={submitting || Boolean(blocked)} onchange={() => toggleEngine(engine.id)} />
           <span><strong>{engine.name}</strong> <span class="small">{engine.version ? `v${engine.version}` : `versión requerida ${engine.pin}`}</span><br />
-            <span class="small">{blocked ? `${engine.blocked ? "Bloqueado" : "No disponible"} · ${blocked}` : "Disponible · Sin conexión"}</span>
+            <span class="small">{blocked ? `${engine.blocked ? "Bloqueado" : "No disponible"} · ${blocked}` : engine.network ? "Disponible · Envía el dato a servicios públicos" : "Disponible · Sin conexión"}</span>
           </span>
         </label>
       {/each}
     </div>
   {:else if form.kind && parallelism !== null}<p>No hay motores locales compatibles con este tipo de dato.</p>{/if}
-  <label class="authorization"><input type="checkbox" bind:checked={authorized} disabled={submitting} /> Confirmo que el dato es propio o tengo autorización para analizarlo.</label>
+  <label class="authorization"><input type="checkbox" bind:checked={authorized} disabled={submitting} /> Confirmo que el dato es propio o tengo autorización para analizarlo{selection.some(id => matching.find(engine => engine.id === id)?.network) ? " y para transmitirlo a los servicios públicos que consultan los motores seleccionados" : ""}.</label>
   <div class="row actions">
     <button type="button" class="ghost" disabled={!eligible.length || submitting} onclick={() => {
       form.selection = selection.length === eligible.length ? [] : eligible.map(engine => engine.id); authorized = false;
@@ -443,39 +441,22 @@
 </section>
 </div>
 
-<section class="box">
-  <div class="eyebrow">Siguiente paso</div>
-  <div class="sectionhead"><h2>Recomendaciones web</h2><span class="badge">{scopeNames[formScope]}</span></div>
-  <p>No se ejecutan automáticamente. Revisa qué se compartirá antes de abrir un sitio externo.</p>
+<details class="box recommendations" open>
+  <summary class="sectionhead"><span><span class="eyebrow">Siguiente paso</span><h2>Recomendaciones web</h2></span><span class="badge">{scopeNames[formScope]} · {visibleRecommendations.length}</span></summary>
+  <p class="small">No se ejecutan automáticamente. El nombre abre el sitio oficial; la consulta con el dato requiere previsualización y autorización.</p>
   {#if recommendations}
-    {#if recommendations.categories.length}
-      <label class="field history-filter">Categoría
-        <select bind:value={form.category}>
-          <option value="">Todas</option>
-          {#each recommendations.categories as category (category.id)}<option value={category.id}>{category.name}</option>{/each}
-        </select>
-      </label>
-    {/if}
     {#each visibleRecommendations as row (row.id)}
       <article class="recommendation">
         <div>
-          <h3>{row.name}</h3>
-          <div class="row small">
-            {#if row.favorite}<span class="badge accent">Favorita</span>{/if}
-            <span class="badge">{row.status ? statuses[row.status] : "—"}</span>
-            <span class="badge">{row.cost ? costs[row.cost] : "—"}</span>
-            {recommendations.categories.find(category => category.id === row.category_id)?.name ?? ""}
-          </div>
-          {#if row.description}<p>{row.description}</p>{/if}
+          {#if https(row.url)}<a class="tool-link" href={row.url} target="_blank" rel="noopener noreferrer">{row.name}</a>{:else}<span class="tool-link plain">{row.name}</span>{/if}
+          {#if row.favorite}<span class="badge accent">Favorita</span>{/if}
+          <div class="small">{row.status ? statuses[row.status] : "Estado -"} · {row.cost ? costs[row.cost] : "Coste -"}{row.description ? ` · ${row.description}` : ""}</div>
         </div>
-        <div class="row">
-          {#if https(row.url)}<button type="button" onclick={() => prepareExternal(row, false)}>Revisar enlace</button>{/if}
-          {#if https(row.template?.url)}<button type="button" disabled={!form.value.trim()} onclick={() => prepareExternal(row, true)}>Previsualizar consulta</button>{/if}
-        </div>
+        {#if https(row.template?.url)}<button type="button" disabled={!form.value.trim()} onclick={() => prepareExternal(row, true)}>Previsualizar consulta</button>{/if}
       </article>
     {:else}<p>No hay recomendaciones compatibles.</p>{/each}
   {/if}
-</section>
+</details>
 
 <section aria-labelledby="investigation-recent">
   <div class="sectionhead">
@@ -574,7 +555,14 @@
   .job > button { flex: none; }
   .job progress { width: min(100%, 24rem); }
   .recommendation { flex-wrap: wrap; }
-  .recommendation p { margin-bottom: 0; }
+  .recommendations > summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none; margin-bottom: 8px; }
+  .recommendations > summary h2 { display: inline-block; margin: 4px 0 0; border-left: 3px solid var(--pink); padding-left: 10px; color: var(--text); font-size: 17px; }
+  .recommendations > summary .eyebrow { display: block; }
+  .recommendations > summary::after { content: "▾"; color: var(--b); margin-left: 12px; }
+  .recommendations:not([open]) > summary::after { content: "▸"; }
+  .tool-link { color: var(--b); font-weight: 700; font-size: 14px; text-decoration: none; margin-right: 8px; }
+  a.tool-link:hover { color: var(--a); text-decoration: underline; }
+  .tool-link.plain { color: var(--text); }
   summary { cursor: pointer; color: var(--b); padding-block: 10px; }
   .history-filter { max-width: 22rem; }
   .recent { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

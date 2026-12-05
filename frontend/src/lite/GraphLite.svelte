@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from "./confirm.svelte";
   import cytoscape from "cytoscape";
   import { untrack } from "svelte";
   import { request, json, type Scope } from "./api";
@@ -44,6 +45,9 @@
   let busy = $state(false);
   let revision = $state(0);
   let forceLayout = false;
+  let caseName = $state("Expediente");
+  // Visual root only (never persisted): the case at the centre, its evidences radiating from it.
+  const ROOT = "__case";
 
   const allNodes = $derived(view?.nodes ?? []);
   const allEdges = $derived(view?.edges ?? []);
@@ -80,12 +84,16 @@
       ...Object.entries(lines).map(([state, pattern]) => ({selector: `edge[state = "${state}"]`, style: {
         "line-style": pattern, "line-color": token(colors[state as GraphState]), "target-arrow-color": token(colors[state as GraphState]),
       }})),
+      {selector: `node[id = "${ROOT}"]`, style: {shape: "octagon", width: 54, height: 54, "background-color": token("a"),
+        color: token("a"), "font-size": 13, "font-weight": "bold", "border-width": 3, "border-color": token("b")}},
+      {selector: "edge.root", style: {width: 1.5, "line-color": token("edge"), "target-arrow-color": token("edge"), "line-style": "solid"}},
       {selector: ":selected", style: {"overlay-color": token("a"), "overlay-opacity": .3, "overlay-padding": 7}},
       {selector: ".excluded", style: {display: "none"}},
     ];
     const instance = cytoscape({container: canvas, style, layout: {name: "preset"}, selectionType: "single", minZoom: .15, maxZoom: 4});
-    instance.on("tap", (event) => select(event.target === instance ? "" : event.target.id()));
+    instance.on("tap", (event) => select(event.target === instance || event.target.id() === ROOT || event.target.hasClass?.("root") ? "" : event.target.id()));
     instance.on("dragfree", "node", (event) => {
+      if (event.target.id() === ROOT) return;
       const position = event.target.position();
       request(elementPath(event.target.id()), json({position}, "PATCH")).catch((reason) => {
         error = describe(reason);
@@ -104,8 +112,9 @@
     void revision;
     const controller = new AbortController();
     const init = {signal: controller.signal};
-    Promise.all([request<View>(path("", filters), init), request<EvidenceRow[]>(evidencePath(id, activeScope, "", {state: "all"}), init)])
-      .then(([graph, rows]) => { if (!controller.signal.aborted) { view = graph; evidence = rows; } })
+    Promise.all([request<View>(path("", filters), init), request<EvidenceRow[]>(evidencePath(id, activeScope, "", {state: "all"}), init),
+      request<{ name: string }>(`/api/cases/${encodeURIComponent(id)}`, init)])
+      .then(([graph, rows, current]) => { if (!controller.signal.aborted) { view = graph; evidence = rows; caseName = current.name; } })
       .catch(reason => { if (!controller.signal.aborted) error = describe(reason); });
     return () => controller.abort();
   });
@@ -132,7 +141,10 @@
         state: edge.state, label: edge.state === "validated" ? edge.label : `${edge.label} · ${graphStates[edge.state]}`}})),
     ]);
     if (nodes.length) {
-      instance.layout({name: "breadthfirst", directed: true, padding: 28, spacingFactor: 1.3, fit: false}).run();
+      instance.add([{group: "nodes", data: {id: ROOT, label: caseName}},
+        ...nodes.filter(node => node.kind === "evidence").map(node => ({group: "edges" as const, classes: "root",
+          data: {id: `${ROOT}:${node.id}`, source: ROOT, target: node.id, label: ""}}))]);
+      instance.layout({name: "breadthfirst", directed: true, roots: [ROOT], circle: true, padding: 28, spacingFactor: 1.2, fit: false}).run();
       instance.nodes().forEach(n => {
         const position = stored.get(n.id()) ?? kept.get(n.id());
         if (position) n.position(position);
@@ -146,7 +158,10 @@
     const instance = cy;
     if (!instance || !view) return;
     const visible = new Set([...visibleNodes, ...visibleEdges].map(item => item.id));
-    instance.batch(() => instance.elements().forEach(item => { item.toggleClass("excluded", !visible.has(item.id())); }));
+    instance.batch(() => instance.elements().forEach(item => {
+      const linked = item.id() === ROOT || item.hasClass("root") && visible.has(item.data("target"));
+      item.toggleClass("excluded", !linked && !visible.has(item.id()));
+    }));
   });
 
   function select(id: string) {
@@ -201,14 +216,14 @@
   function hide(item: Element) {
     void change(() => request(elementPath(item.id), json({hidden: !item.hidden}, "PATCH")));
   }
-  function remove(item: Element) {
+  async function remove(item: Element) {
     const prompt = item.kind === "group" ? "¿Separar este grupo? No se borrarán los elementos de origen." : "¿Eliminar este elemento manual?";
-    if (!window.confirm(prompt)) return;
+    if (!await confirmAction(prompt)) return;
     void change(() => request<void>(item.kind === "group" ? path("/groups/" + encodeURIComponent(item.id)) : elementPath(item.id), {method: "DELETE"}),
       () => { select(""); form = null; });
   }
-  function layout() {
-    if (allNodes.some(node => node.position) && !window.confirm("El diseño automático elimina las posiciones manuales. ¿Continuar?")) return;
+  async function layout() {
+    if (allNodes.some(node => node.position) && !await confirmAction("El diseño automático elimina las posiciones manuales. ¿Continuar?")) return;
     void change(() => request<void>(path("/layout"), json({confirm: true})), () => { forceLayout = true; });
   }
 
@@ -282,7 +297,7 @@
       <summary>Correcciones sin correspondencia ({view.orphaned.length})</summary>
       <p>El elemento original ya no existe o no se puede identificar de forma inequívoca. No se aplica esta corrección a otro elemento.</p>
       <ul>{#each view.orphaned as old (old.id)}<li>{old.label || old.id.slice(0, 16)}
-        <button type="button" onclick={() => { if (window.confirm("¿Eliminar esta corrección huérfana?")) void change(() => request<void>(elementPath(old.id), {method: "DELETE"})); }}>Eliminar corrección</button>
+        <button type="button" onclick={async () => { if (await confirmAction("¿Eliminar esta corrección huérfana?")) void change(() => request<void>(elementPath(old.id), {method: "DELETE"})); }}>Eliminar corrección</button>
       </li>{/each}</ul>
     </details>
   {/if}

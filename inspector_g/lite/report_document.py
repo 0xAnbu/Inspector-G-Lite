@@ -76,6 +76,18 @@ def _list(items: list[str], *, label: str | None = None) -> str:
     return f'<ul{aria}>' + "".join(f"<li>{item}</li>" for item in items) + "</ul>"
 
 
+def initial_sections(case_name: str, scope: str) -> dict:
+    """Deterministic starting text for every section; the investigator edits it freely (no AI)."""
+    return {
+        "summary": f"Informe del expediente «{case_name}». Resume las evidencias seleccionadas y su estado de validación.",
+        "scope": f"Ámbito: {SCOPE_NAMES[scope]}. Se analizan los datos de partida y las evidencias registradas en el expediente.",
+        "evidence": "Cada evidencia indica su fuente, fecha de adquisición y herramientas. Las pendientes se tratan como datos por verificar.",
+        "validation": "Las evidencias validadas indican el método utilizado. La coincidencia entre herramientas no valida por sí sola un hecho.",
+        "conclusions": "Hechos: (completar con evidencias validadas).\nHipótesis: (completar con datos pendientes de contraste).\n"
+                       "Conclusiones: (redacción del investigador).\nLimitaciones: fuentes públicas en la fecha de consulta.",
+    }
+
+
 def render(title: str, scope: str, date: str, sections: dict, snapshot: dict, image_url) -> str:
     evidence = snapshot["evidence"]
     context = snapshot["context"]

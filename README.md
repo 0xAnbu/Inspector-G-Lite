@@ -14,6 +14,8 @@ Python 3.12+ con `venv`, `curl` y acceso a los repositorios de dependencias para
 
 Abre <http://127.0.0.1:8765>. Hay seis vistas: Investigar, Evidencias (incluye el grafo), Informes, Herramientas, Metodología y Configuración. El selector de expediente y ámbito está en la cabecera; el ámbito no crea un expediente independiente.
 
+Motores internos: Sherlock, Maigret, SpiderFoot (paquete del sistema, solo `sfp_dnsresolve`), ExifTool, Phonenumbers, PhoneInfoga (analizador local), Holehe, GHunt, h8mail e Ignorant. Se ejecutan aislados (bwrap/prlimit); los que consultan servicios públicos tienen red solo durante la ejecución que autorizas. GHunt necesita tu sesión de Google y h8mail admite claves de API opcionales: ambas se configuran en **Configuración → Herramientas locales** y se guardan con permisos 0600 en la carpeta privada. Maltego se instala manualmente desde el proveedor; Inspector-G no ejecuta sus transforms comerciales.
+
 El instalador usa un entorno virtual y una versión comprobada de Node.js, sin instalar paquetes globales. `./inspector-g repair [exiftool|phoneinfoga]` reinstala dependencias fijadas desde el host; reinicia el servicio o vuelve a comprobar versiones en Herramientas locales. Los motores no verificados no se ejecutan. Consulta [G0](docs/G0.md) para fuentes y limitaciones.
 
 ## Docker Compose / Windows con WSL2

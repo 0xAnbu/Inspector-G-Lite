@@ -93,7 +93,7 @@ def test_round_trip_case_scopes_files_history_graph_report_and_copy(make_client)
         copy_id = checked(apply(target, CASE, selected, preview, strategy="copy"))["case_id"]
         assert copy_id != origin
         copied = f"/api/cases/{copy_id}"
-        [new_report] = checked(target.get(copied + "/reports?scope=people"))
+        [new_report] = [row for row in checked(target.get(copied + "/reports?scope=people")) if row["title"] == "Acta portátil"]
         assert new_report["id"] != report["id"]
         [new_evidence] = checked(target.get(copied + f"/reports/{new_report['id']}"))["selection"]["evidence_ids"]
         assert new_evidence != person["id"]

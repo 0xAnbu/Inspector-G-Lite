@@ -8,6 +8,8 @@
   import Tools from "./Tools.svelte";
   import Methodology from "./Methodology.svelte";
   import Settings from "./Settings.svelte";
+  import ConfirmHost from "./ConfirmHost.svelte";
+  import { confirmAction } from "./confirm.svelte";
 
   const groups = [
     { name: "Investigación", links: [
@@ -82,9 +84,10 @@
     modal = true;
   }
 
-  function mayClose() {
-    return !saving && (action === "delete" || origin === JSON.stringify([name, description, notes, initial]) ||
-      window.confirm("¿Descartar los cambios sin guardar?"));
+  async function mayClose() {
+    if (saving) return false;
+    return action === "delete" || origin === JSON.stringify([name, description, notes, initial]) ||
+      await confirmAction("Hay cambios sin guardar en el expediente.", { title: "¿Descartar cambios?", confirm: "Descartar" });
   }
 
   async function saveCase(event: SubmitEvent) {
@@ -114,7 +117,7 @@
     <a class="lite-logo" href="#/investigar"><b aria-hidden="true">◈</b> <span>Inspector-G</span></a>
     <div class="small eyebrow lite-tagline">ESPACIO DE INVESTIGACIÓN</div>
     {#each groups as group (group.name)}
-      <div class="eyebrow lite-group">// {group.name}</div>
+      <div class="eyebrow lite-group">{group.name}</div>
       {#each group.links as [link, label, icon] (link)}
         <a class="lite-nav" href={'#/' + link} aria-current={view === link ? "page" : undefined}>
           <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none"
@@ -167,22 +170,24 @@
       {#if action === "edit"}<label class="field">Notas del expediente<textarea bind:value={notes} maxlength="100000"></textarea></label>{/if}
     {/if}
     <div class="row lite-footer">
-      <button type="button" onclick={() => { if (mayClose()) modal = false; }}>Cancelar</button>
-      {#if action === "edit"}<button class="danger" type="button" onclick={() => { if (mayClose()) { action = "delete"; modalError = ""; } }}>Eliminar…</button>{/if}
+      <button type="button" onclick={async () => { if (await mayClose()) modal = false; }}>Cancelar</button>
+      {#if action === "edit"}<button class="danger" type="button" onclick={async () => { if (await mayClose()) { action = "delete"; modalError = ""; } }}>Eliminar…</button>{/if}
       <button class:primary={action !== "delete"} class:danger={action === "delete"} disabled={saving}>
         {action === "new" ? "Crear expediente" : action === "edit" ? "Guardar" : "Eliminar definitivamente"}
       </button>
     </div>
   </form>
 </Modal>
+<ConfirmHost />
 
 <style>
   .lite-shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100dvh; }
   .lite-side { height: 100dvh; position: sticky; top: 0; overflow: auto; display: flex; flex-direction: column; padding: 27px 14px 18px; background: var(--side-bg); border-right: 1px solid var(--line); box-shadow: var(--side-edge); }
   .lite-logo { color: var(--text); font: 800 21px/1.2 var(--font-mono); letter-spacing: -1.6px; display: flex; align-items: center; gap: 8px; padding: 4px 5px 5px; text-decoration: none; }
   .lite-logo b { display: grid; place-items: center; width: 32px; height: 32px; color: var(--a); font-size: 25px; background: var(--a-tint); border: 1px solid var(--a-line-strong); clip-path: var(--cut-button); }
-  .lite-tagline { padding: 0 5px; font-size: 9px; margin-bottom: 15px; }
-  .lite-group { padding: 12px 10px 4px; color: var(--muted); }
+  .lite-tagline { padding: 0 5px; font-size: 9px; letter-spacing: 1.6px; margin: 14px 0 10px; }
+  .lite-group { padding: 16px 10px 6px; color: #8e9db5; font-size: 10px; letter-spacing: 2px; }
+  .lite-group::before { content: '// '; color: var(--pink); }
   .lite-nav { color: var(--muted); display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 10px 11px; border: 1px solid transparent; margin: 3px 0; text-decoration: none; font-weight: 650; }
   .lite-nav[aria-current] { background: var(--nav-active); color: var(--a); border-color: var(--a-line); border-left: 3px solid var(--a); padding-left: 9px; }
   .lite-nav:hover { color: var(--b); border-color: var(--line); }

@@ -13,13 +13,9 @@ from inspector_g.lite.knowledge import SCHEMA, router
 API = "/api/knowledge"
 CATALOG = {
     "schema_version": 1,
-    "categories": [
-        {"id": "people-example", "scope": "people", "name": "Referencia"},
-        {"id": "companies-example", "scope": "companies", "name": "Referencia"},
-    ],
     "entries": [
-        {"id": "people-123", "scope": "people", "category_id": "people-example", "name": "Persona"},
-        {"id": "companies-123", "scope": "companies", "category_id": "companies-example", "name": "Empresa"},
+        {"id": "people-123", "scope": "people", "name": "Persona", "input_types": ["alias"]},
+        {"id": "companies-123", "scope": "companies", "name": "Empresa", "input_types": ["domain"]},
     ],
 }
 METHODOLOGY = {
@@ -98,12 +94,13 @@ def test_catalog_rejects_stale_and_concurrent_writes(knowledge):
     assert next(row for row in result if row["id"] == "people-123")["name"] in {"Primera", "Segunda"}
 
 
-def test_invalid_category_scope_and_unsafe_template_leave_catalog_unchanged(knowledge):
+def test_missing_category_and_unsafe_template_leave_catalog_unchanged(knowledge):
     client, _ = knowledge
     before = client.get(API + "/catalog").json()
     path = API + "/catalog/people/entries/people-123"
     for changes in [
-        {"category_id": "companies-example"},
+        {"input_types": []},
+        {"input_types": ["unknown"]},
         {"url": "javascript:alert(1)"},
         {"template": {"input_type": "domain", "url": "https://{domain}.example.org/"}},
         {"template": {"input_type": "domain", "url": "https://example.org/#{domain}"}},
@@ -205,36 +202,27 @@ def test_write_failure_does_not_replace_catalog(knowledge, monkeypatch):
     assert sorted(path.name for path in directory.glob(".tools.json.*")) == []
 
 
-def test_scoped_category_reassignment_copy_and_bulk_preserve_other_attributes(knowledge):
+def test_category_is_the_data_type_copy_and_bulk_preserve_other_attributes(knowledge):
     client, _ = knowledge
     catalog = API + "/catalog"
     initial = client.get(catalog).json()
     people = catalog + "/people"
-    created = client.post(people + "/categories", json={"revision": initial["revision"], "name": "Nueva categoría"})
+    assert client.post(people + "/categories", json={"revision": initial["revision"], "name": "x"}).status_code in (404, 405)
+    missing = client.post(people + "/entries", json={"revision": initial["revision"], "changes": {"name": "Sin categoría"}})
+    assert missing.status_code == 422
+    created = client.post(people + "/entries", json={"revision": initial["revision"], "changes": {"name": "Nueva", "input_types": ["email"]}})
     assert created.status_code == 200
     snapshot = created.json()
-    category = next(row["id"] for row in snapshot["data"]["categories"] if row["name"] == "Nueva categoría")
     edit = client.post(people + "/entries/bulk", json={
         "revision": snapshot["revision"], "ids": ["people-123"], "changes": {"favorite": True, "cost": "free"},
     })
     assert edit.status_code == 200
     snapshot = edit.json()
     original = next(row for row in snapshot["data"]["entries"] if row["id"] == "people-123")
-    assert (original["name"], original["category_id"], original["favorite"], original["cost"]) == (
-        "Persona", "people-example", True, "free",
-    )
-    occupied = people + "/categories/people-example"
-    assert client.request("DELETE", occupied, json={"revision": snapshot["revision"], "confirm": True}).status_code == 422
-    moved = client.request("DELETE", occupied, json={"revision": snapshot["revision"], "confirm": True, "reassign_to": category})
-    assert moved.status_code == 200
-    snapshot = moved.json()
-    copied = client.post(people + "/entries/people-123/copy", json={
-        "revision": snapshot["revision"], "category_id": "companies-example",
-    })
+    assert (original["name"], original["input_types"], original["favorite"], original["cost"]) == ("Persona", ["alias"], True, "free")
+    copied = client.post(people + "/entries/people-123/copy", json={"revision": snapshot["revision"]})
     assert copied.status_code == 200
     rows = copied.json()["data"]["entries"]
-    assert next(row for row in rows if row["id"] == "people-123")["category_id"] == category
     assert next(row for row in rows if row["id"] == "companies-123")["name"] == "Empresa"
     copy = next(row for row in rows if row["name"] == "Persona" and row["scope"] == "companies")
-    assert copy["id"] not in {"people-123", "companies-123"}
-    assert copy["category_id"] == "companies-example"
+    assert copy["id"] not in {"people-123", "companies-123"} and copy["input_types"] == ["alias"]

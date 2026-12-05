@@ -36,13 +36,13 @@ def test_offline_engines_persist_positive_negative_and_idempotent_runs(tmp_path)
         assert rows['exiftool']['version'] == '13.64'
         assert rows['phoneinfoga']['version'] == '2.11.0'
         assert rows['phonenumbers']['version'] == '9.0.45'
-        assert not any(rows[key]['available'] for key in ('holehe','ghunt','h8mail','ignorant','maltego'))
+        assert not any(rows[key]['available'] for key in ('maltego',))
         case = api.post('/api/cases', headers=HEADERS, json={'name':'Autorizado de prueba','scope':'people'}).json()['id']
         url = f'/api/cases/{case}/executions'
         phones = {'scope':'companies','kind':'phone','value':'+12025550123','authorized':True,
                   'tool_ids':['phonenumbers','phoneinfoga'],'request_id':'a'*32}
         assert api.post(url, headers=HEADERS, json={**phones, 'authorized':False}).status_code == 422
-        assert api.post(url, headers=HEADERS, json={**phones, 'tool_ids':['ignorant']}).status_code == 422
+        assert api.post(url, headers=HEADERS, json={**phones, 'tool_ids':['maltego']}).status_code == 422
         response = api.post(url, headers=HEADERS, json=phones)
         assert response.status_code == 202, response.json()
         runs = response.json()
@@ -158,3 +158,47 @@ def _status_long(api, case, job):
             return row
         sleep(.2)
     raise AssertionError('La ejecución no terminó.')
+
+
+def test_credentials_are_private_validated_and_required_by_ghunt(tmp_path):
+    from inspector_g.lite.app import create_app
+
+    with TestClient(create_app(tmp_path, knowledge_dir=REPO_ROOT / 'catalog'), base_url=HOST) as api:
+        secret = 'clave-sintetica-123'
+        saved = api.put('/api/credentials/h8mail', headers=HEADERS, json={'values': {'hibp': secret}})
+        assert saved.status_code == 200 and saved.json()['h8mail']['hibp'] is True
+        assert secret not in api.get('/api/credentials').text
+        stored = tmp_path / 'credentials' / 'h8mail.json'
+        assert stored.stat().st_mode & 0o777 == 0o600 and (tmp_path / 'credentials').stat().st_mode & 0o777 == 0o700
+        assert api.put('/api/credentials/h8mail', headers=HEADERS, json={'values': {'shell': 'x'}}).status_code == 422
+        assert api.put('/api/credentials/h8mail', headers=HEADERS, json={'values': {'hibp': 'a\nb'}}).status_code == 422
+        assert api.put('/api/credentials/h8mail', headers=HEADERS, json={'values': {'hibp': None}}).json()['h8mail']['hibp'] is False
+        case = api.post('/api/cases', headers=HEADERS, json={'name': 'Credenciales', 'scope': 'people'}).json()['id']
+        missing = api.post(f'/api/cases/{case}/executions', headers=HEADERS, json={
+            'scope': 'people', 'kind': 'email', 'value': 'prueba@example.com', 'authorized': True,
+            'tool_ids': ['ghunt'], 'request_id': 'f' * 32})
+        rows = {r['id']: r for r in api.get('/api/engines').json()['engines']}
+        if rows['ghunt']['available']:
+            assert missing.status_code == 409 and 'GHunt' in missing.json()['detail']
+
+
+@pytest.mark.network
+def test_account_engines_real_runs_keep_no_secrets(tmp_path):
+    from inspector_g.lite.app import create_app
+
+    with TestClient(create_app(tmp_path, knowledge_dir=REPO_ROOT / 'catalog'), base_url=HOST) as api:
+        rows = {r['id']: r for r in api.get('/api/engines').json()['engines']}
+        if not all(rows[key]['available'] for key in ('holehe', 'h8mail', 'ignorant')):
+            pytest.skip('Motores de cuentas no instalados')
+        case = api.post('/api/cases', headers=HEADERS, json={'name': 'N4 cuentas', 'scope': 'people'}).json()['id']
+        url = f'/api/cases/{case}/executions'
+        runs = api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'email', 'value': 'test@gmail.com',
+                        'authorized': True, 'tool_ids': ['holehe', 'h8mail'], 'request_id': '1' * 32}).json()
+        runs += api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'phone', 'value': '+12025550123',
+                         'authorized': True, 'tool_ids': ['ignorant'], 'request_id': '2' * 32}).json()
+        states = {run['adapter_id'] if 'adapter_id' in run else run['tool_name']: _status_long(api, case, run['id'])['state']
+                  for run in runs}
+        assert set(states.values()) <= {'completed', 'no_results'}, (states, api.get(url).json())
+        with api.app.state.db.transaction() as conn:
+            stored = ' '.join(str(tuple(row)) for row in conn.execute('SELECT * FROM observation'))
+        assert 'PASS' not in stored and 'HASH' not in stored

@@ -35,7 +35,8 @@ def _set_active(conn: sqlite3.Connection, case_id: str) -> None:
                  'ON CONFLICT(key) DO UPDATE SET value = excluded.value', (case_id,))
 
 
-def router(db: Database, delete_case: Callable[[str], None]) -> APIRouter:
+def router(db: Database, delete_case: Callable[[str], None],
+           on_created: Callable[[sqlite3.Connection, sqlite3.Row], None] | None = None) -> APIRouter:
     api = APIRouter(prefix='/api')
 
     @api.get('/cases')
@@ -54,7 +55,10 @@ def router(db: Database, delete_case: Callable[[str], None]) -> APIRouter:
                          'VALUES (?, ?, ?, ?, ?, ?)',
                          (case_id, payload.name, payload.scope, payload.description, date, date))
             _set_active(conn, case_id)
-            return dict(require_case(conn, case_id))
+            case = require_case(conn, case_id)
+            if on_created is not None:
+                on_created(conn, case)
+            return dict(case)
 
     @api.put('/active-case', status_code=204)
     def select_case(payload: ActiveCase):

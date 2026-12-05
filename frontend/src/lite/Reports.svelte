@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from "./confirm.svelte";
   import Modal from "../components/ui/Modal.svelte";
   import { json, request, type Scope } from "./api";
   import {
@@ -13,6 +14,7 @@
   let caseTools = $state<CaseToolCounts[]>([]);
   let report = $state<Report>();
   let title = $state("");
+  let tab = $state<"view" | "edit">("view");
   let manual = $state<Partial<Record<Section, string>>>({});
   let dirty = $derived(!!report && (title !== report.title || sections.some(([key]) =>
     (manual[key] ?? "") !== (report?.sections[key] ?? ""))));
@@ -68,7 +70,9 @@
     const controller = new AbortController();
     const options = {signal: controller.signal};
     request<ReportListItem[]>(`${path}?scope=${activeScope}`, options).then(result => {
-      if (!controller.signal.aborted) items = result;
+      if (controller.signal.aborted) return;
+      items = result;
+      if (result.length) void open(result[0].id);
     }).catch(problem => { if (!controller.signal.aborted) fail(problem); }).finally(() => {
       if (!controller.signal.aborted) loading = false;
     });
@@ -80,10 +84,14 @@
 
   function install(data: Report, refreshFrame = true) {
     if (refreshFrame) frameReady = false;
+    // A chosen PDF belongs to the open report: keep it when the same report is reloaded.
+    if (report?.id !== data.id) {
+      pdf = undefined;
+      if (pdfInput) pdfInput.value = "";
+    }
     report = data;
     title = data.title;
     manual = {...data.sections};
-    pdf = undefined;
   }
 
   function updateList(data: ReportListItem) {
@@ -102,8 +110,8 @@
     finally { if (current()) busy = false; }
   }
 
-  function open(id: string) {
-    if (dirty && !window.confirm("¿Descartar las ediciones no guardadas?")) return;
+  async function open(id: string) {
+    if (dirty && !await confirmAction("¿Descartar las ediciones no guardadas?")) return;
     const path = `${base}/${encodeURIComponent(id)}`;
     void act(async current => {
       const data = await request<Report>(path);
@@ -111,8 +119,8 @@
     });
   }
 
-  function beginCreate() {
-    if (dirty && !window.confirm("¿Descartar las ediciones no guardadas?")) return;
+  async function beginCreate() {
+    if (dirty && !await confirmAction("¿Descartar las ediciones no guardadas?")) return;
     newTitle = "";
     onlyLinkedEvidence = !!linkedEvidence;
     createOpen = true;
@@ -244,9 +252,11 @@
 <svelte:window onhashchange={() => {linkedEvidence = evidenceParam();}} />
 
 <header class="title">
-  <div class="eyebrow">03 / Entrega</div>
-  <h1>Informes</h1>
-  <p>Seleccione las evidencias del informe, redacte sus secciones y revise el resultado antes de exportarlo.</p>
+  <div>
+    <div class="eyebrow">03 / Entrega</div>
+    <h1>Informes</h1>
+    <p>Selecciona las evidencias del informe, redacta sus secciones y revisa el resultado antes de exportarlo.</p>
+  </div>
 </header>
 
 {#if error}<p class="message" role="alert">{error}</p>{/if}
@@ -284,8 +294,24 @@
   </details>
 
   {#if report}
-    <section class="panel" aria-label="Editor del informe">
-      <h2>Borrador del informe</h2>
+    <section class="panel report-panel" aria-label="Informe">
+      <div class="tabs" role="tablist" aria-label="Modo del informe">
+        <button type="button" role="tab" id="tab-view" aria-controls="panel-view" aria-selected={tab === "view"} tabindex={tab === "view" ? 0 : -1} onclick={() => (tab = "view")}>Vista</button>
+        <button type="button" role="tab" id="tab-edit" aria-controls="panel-edit" aria-selected={tab === "edit"} tabindex={tab === "edit" ? 0 : -1} onclick={() => (tab = "edit")}>Edición{dirty ? " ·" : ""}</button>
+      </div>
+      <div role="tabpanel" id="panel-view" aria-labelledby="tab-view" hidden={tab !== "view"}>
+      <div class="row actions">
+        <span class="small">Documento guardado</span>
+        <a href={`${reportPath}/print`} target="_blank" rel="noopener noreferrer">Abrir vista imprimible</a>
+        <a href={`${reportPath}/print?download=true`} download>Descargar HTML</a>
+        <button type="button" class="primary" disabled={busy || dirty || !frameReady} onclick={() => frame?.contentWindow?.print()}>Imprimir / PDF</button>
+      </div>
+      {#key printPath}
+        <iframe title="Documento guardado" src={printPath} sandbox="allow-same-origin allow-modals"
+          bind:this={frame} onload={() => {frameReady = true;}}></iframe>
+      {/key}
+      </div>
+      <div role="tabpanel" id="panel-edit" aria-labelledby="tab-edit" hidden={tab !== "edit"}>
       {#if report.stale.length}
         <p role="status" class="message">Las fuentes del borrador necesitan revisión. El documento guardado no se ha modificado.</p>
         <ul>
@@ -298,7 +324,7 @@
       <label class="field">Título del informe <input type="text" bind:value={title} maxlength="250" required /></label>
       <div class="manual">
         {#each sections as [key, label] (key)}
-          <label class="field">Texto manual: {label}
+          <label class="field">{label}
             <textarea bind:value={manual[key]} maxlength="32000" rows="3"></textarea>
           </label>
         {/each}
@@ -314,19 +340,7 @@
         <button type="button" class="danger" disabled={busy} onclick={() => {deleteOpen = true;}}>Eliminar informe</button>
       </div>
       {#if dirty}<p>Guarde el texto antes de imprimir o regenerar datos del expediente.</p>{/if}
-    </section>
-
-    <section class="panel" aria-label="Vista previa guardada">
-      <div class="row actions">
-        <h2>Vista previa guardada</h2>
-        <a href={`${reportPath}/print`} target="_blank" rel="noopener noreferrer">Abrir vista imprimible</a>
-        <a href={`${reportPath}/print?download=true`} download>Descargar HTML</a>
-        <button type="button" class="primary" disabled={busy || dirty || !frameReady} onclick={() => frame?.contentWindow?.print()}>Imprimir / PDF</button>
       </div>
-      {#key printPath}
-        <iframe title="Documento guardado" src={printPath} sandbox="allow-same-origin allow-modals"
-          bind:this={frame} onload={() => {frameReady = true;}}></iframe>
-      {/key}
     </section>
 
     <section class="panel" aria-label="Copias PDF del informe">
@@ -429,13 +443,16 @@
 </Modal>
 
 <style>
-  .panel { margin-block: 1rem; padding: 1rem; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
-  .row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 0; margin: -22px -24px 20px; border-bottom: 1px solid #3c4c62; }
+  .tabs button { min-height: 44px; border: 0; border-right: 1px solid #3c4c62; border-radius: 0; background: transparent; color: var(--muted); padding: 10px 22px; }
+  .tabs button[aria-selected="true"] { color: var(--a); background: #e8ff4812; box-shadow: inset 0 -2px var(--a); }
+  .panel { margin-block: 0 22px; padding: 22px 24px; background: #111925; border: 1px solid #3c4c62; border-radius: var(--radius); min-width: 0; }
+  .row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
   .row h2 { margin: 0; margin-inline-end: auto; }
   .actions { margin-block: .75rem; }
   .reports { display: flex; gap: .55rem; flex-wrap: wrap; list-style: none; padding: 0; margin-block-end: 0; }
   .reports button { max-width: 100%; overflow-wrap: anywhere; }
-  [aria-pressed="true"] { border-color: var(--accent, #e8ff48); }
+  [aria-pressed="true"] { border-color: var(--a); color: var(--a); background: #e8ff4815; box-shadow: inset 0 -2px var(--a); }
   .field { display: grid; gap: .4rem; margin-block: .75rem; min-width: 0; }
   .field input, textarea { min-width: 0; width: 100%; }
   textarea { resize: vertical; }

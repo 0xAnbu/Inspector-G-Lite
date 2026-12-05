@@ -82,10 +82,12 @@ def test_reports_browser_edit_print_and_keep_pdf(report_browser, tmp_path):
     creation.get_by_role("button", name="Crear borrador", exact=True).click()
     expect(page.get_by_text("Borrador creado", exact=True)).to_be_visible()
     reports_url = f"{origin}/api/cases/{case_id}/reports"
-    [report] = checked_browser(page.request.get(reports_url + "?scope=people"))
+    [report] = [row for row in checked_browser(page.request.get(reports_url + "?scope=people")) if row["title"] == "Informe para impresión"]
+    expect(page.get_by_role("tab", name="Vista")).to_have_attribute("aria-selected", "true")
+    page.get_by_role("tab", name="Edición").click()
     base = f"{reports_url}/{report['id']}"
     page.get_by_label("Título del informe").fill("Informe revisado")
-    page.get_by_label("Texto manual: Conclusiones y limitaciones", exact=True).fill("Conclusión humana conservada.")
+    page.get_by_label("Conclusiones y limitaciones", exact=True).fill("Conclusión humana conservada.")
     page.get_by_role("button", name="Guardar borrador", exact=True).click()
     expect(page.get_by_text("Borrador guardado", exact=True)).to_be_visible()
     page.get_by_role("button", name="Selección y omisiones", exact=True).click()
@@ -99,6 +101,7 @@ def test_reports_browser_edit_print_and_keep_pdf(report_browser, tmp_path):
     expect(impact.frame_locator("iframe").get_by_text("CAMPO RESERVADO DE PRUEBA", exact=True)).to_have_count(0)
     impact.get_by_role("button", name="Confirmar regeneración", exact=True).click()
     expect(page.get_by_text("Bloque regenerado", exact=True)).to_be_visible()
+    page.get_by_role("tab", name="Vista").click()
     expect(page.get_by_role("button", name="Imprimir / PDF", exact=True)).to_be_visible()
 
     page.goto(base + "/print")

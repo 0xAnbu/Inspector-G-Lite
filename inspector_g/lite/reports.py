@@ -403,6 +403,21 @@ def _impact(report, candidate):
             "scope_changed": candidate["snapshot"]["context"] != report["snapshot"]["context"]}
 
 
+def insert_report(conn, case, scope: str, title: str, selection_body: Selection | None = None) -> dict:
+    """New draft with the default selection, a snapshot and the initial text of every section."""
+    rows = _evidence_rows(conn, case["id"], scope)
+    selection = _selection(selection_body, rows)
+    at, report_id = now(), new_id()
+    snapshot = _snapshot(conn, case["id"], scope, rows, selection, {"case_name": case["name"]},
+                         {"evidence": [], "citations": []}, at)
+    sections = report_document.initial_sections(case["name"], scope)
+    conn.execute("INSERT INTO report VALUES (?,?,?,?,?,?,?,?,?,?)", (
+        report_id, case["id"], scope, title, _json(selection), _json(snapshot), _json(sections), at, at, at,
+    ))
+    return dict(id=report_id, case_id=case["id"], scope=scope, title=title, selection=selection,
+                snapshot=snapshot, sections=sections, created_at=at, updated_at=at, snapshot_at=at)
+
+
 def router(db: Database) -> APIRouter:
     api = APIRouter(prefix="/api/cases/{case_id}/reports")
 
@@ -418,18 +433,9 @@ def router(db: Database) -> APIRouter:
     @api.post("", status_code=201)
     def create(case_id: str, body: CreateReport):
         with _file_changes(db) as (conn, created, retired):
-            case = require_case(conn, case_id)
-            rows = _evidence_rows(conn, case_id, body.scope)
-            selection = _selection(body.selection, rows)
-            at, report_id = now(), new_id()
-            snapshot = _snapshot(conn, case_id, body.scope, rows, selection, {"case_name": case["name"]},
-                                 {"evidence": [], "citations": []}, at)
-            report = dict(id=report_id, case_id=case_id, scope=body.scope, title=body.title, selection=selection,
-                          snapshot=snapshot, sections={}, created_at=at, updated_at=at, snapshot_at=at)
-            conn.execute("INSERT INTO report VALUES (?,?,?,?,?,?,?,?,?,?)", (
-                report_id, case_id, body.scope, body.title, _json(selection), _json(snapshot), "{}", at, at, at,
-            ))
+            report = insert_report(conn, require_case(conn, case_id), body.scope, body.title, body.selection)
             _save_images(db, conn, report, created, retired)
+            report_id, snapshot = report["id"], report["snapshot"]
             conn.execute("UPDATE report SET snapshot=? WHERE id=?", (_json(snapshot), report_id))
             return _public(conn, report)
 

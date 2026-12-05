@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import cases, evidence, execution, graph, investigation, knowledge, portability, reports, statistics
 from .db import Database, REPO_ROOT, Scope
+from .credentials import Credentials
 from .sandbox import Sandbox
 
 SAFE_METHODS = frozenset(('GET', 'HEAD', 'OPTIONS'))
@@ -40,7 +41,15 @@ def create_app(data_dir: Path, *, frontend: Path | None = None, port: int = 8765
                 available.setdefault(item.adapter_id, item.id)
         return available
 
-    runner = execution.Runner(db, sandbox, evidence.ingest, tool_ids, concurrency)
+    secrets = Credentials(db.root)
+    runner = execution.Runner(db, sandbox, evidence.ingest, tool_ids, concurrency, credentials=secrets)
+
+    def ghunt_login(home: Path, method: str, secret: str) -> None:
+        from .engines import PYTHON_SPACE, _binary
+        binary, binds = _binary('ghunt')
+        (home / '.malfrats').mkdir(mode=0o700)
+        sandbox.run([str(binary), 'login'], binds=binds, writable={home / '.malfrats': '/tmp/.malfrats'},
+                    stdin=f'{method}\n{secret}\n'.encode(), network=True, timeout=120, address_space=PYTHON_SPACE)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -86,7 +95,9 @@ def create_app(data_dir: Path, *, frontend: Path | None = None, port: int = 8765
         fields = ['.'.join(str(part) for part in item['loc'][1:]) for item in error.errors()]
         return JSONResponse({'detail': 'Revisa los datos indicados.', 'fields': fields}, 422)
 
-    app.include_router(cases.router(db, lambda case_id: portability.delete_case(db, case_id)))
+    # Every new case starts with one draft report titled like the case, in its initial scope.
+    app.include_router(cases.router(db, lambda case_id: portability.delete_case(db, case_id),
+                                    lambda conn, case: reports.insert_report(conn, case, case['scope'], case['name'])))
     app.include_router(knowledge.router(db, directory, knowledge=library))
     app.include_router(evidence.router(db))
     app.include_router(graph.router(db))
@@ -95,6 +106,7 @@ def create_app(data_dir: Path, *, frontend: Path | None = None, port: int = 8765
     app.include_router(portability.router(db, schemas))
     app.include_router(investigation.router(db, library))
     app.include_router(runner.router())
+    app.include_router(secrets.router(ghunt_login))
 
     @app.get('/api/health')
     def health():
