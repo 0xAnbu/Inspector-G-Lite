@@ -44,4 +44,4 @@ Cada motor se ejecuta dentro de bubblewrap, igual que en Linux nativo. Para ello
 
 ## Validación
 
-`./inspector-g test` compila y comprueba la interfaz y ejecuta la suite Lite. Consulta [la matriz de trazabilidad](REQUIREMENTS.md) para distinguir evidencia observada, implementaciones aún no verificadas y bloqueos. La [referencia visual](docs/v8/reference/Inspector-G-Cyberpunk-V8.html) es un prototipo estático histórico; nunca sirve datos de producción.
+`./inspector-g test` compila y comprueba la interfaz y ejecuta la suite Lite. Consulta [la matriz de trazabilidad](docs/REQUIREMENTS.md) para distinguir evidencia observada, implementaciones aún no verificadas y bloqueos.

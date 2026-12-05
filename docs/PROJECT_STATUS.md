@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 - Repositorio local nuevo `Inspector-G-Lite` (rama `main`, commit inicial `9bb8951`, sin remoto). Cambios posteriores sin commit: requieren autorización.
-- Contrato: `../Inspector-G-Prompt-Maestro-Definitivo.md`. Trazabilidad: [REQUIREMENTS.md](REQUIREMENTS.md) → 45 VERIFIED, 163 IMPLEMENTED, 2 BLOCKED (R009 Docker/Windows, R061 Maltego).
+- Contrato: `../Inspector-G.md`. Trazabilidad: [REQUIREMENTS.md](docs/REQUIREMENTS.md) → 45 VERIFIED, 163 IMPLEMENTED, 2 BLOCKED (R009 Docker/Windows, R061 Maltego).
 - Desde el commit inicial:
   - Corregido: Firefox no podía crear expedientes (`Referrer-Policy: no-referrer` → `Origin: null` → 403). Regresión `test_firefox_can_create_a_case`.
   - Motores Holehe 1.61, GHunt 2.3.4, h8mail 2.5.6 e Ignorant 1.2 integrados; credenciales en `inspector_g/lite/credentials.py` y Configuración. Maltego como en el repositorio anterior: instalación manual y diagnóstico.
