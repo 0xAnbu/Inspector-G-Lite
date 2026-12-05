@@ -2,6 +2,8 @@
 
 Aplicación local, en español, para organizar una investigación, conservar evidencias y redactar informes. Solo escucha en loopback. No requiere cuenta, nube ni base de datos remota.
 
+![](docs/img/Screenshot%20from%202026-12-05%2016-22-26.png)
+
 ## Linux
 
 Python 3.12+ con `venv`, `curl` y acceso a los repositorios de dependencias para la primera instalación. En Linux nativo, los motores requieren `bubblewrap`, `prlimit`, namespaces de usuario y Perl para ExifTool. Si el aislamiento no pasa la sonda de arranque, la investigación manual sigue disponible y los motores se deshabilitan.
@@ -41,6 +43,15 @@ Cada motor se ejecuta dentro de bubblewrap, igual que en Linux nativo. Para ello
 - `catalog/tools.json` y `catalog/methodology.json` contienen el conocimiento editable y versionado. Los expedientes, adjuntos, informes y métricas operativas no forman parte del catálogo.
 - Edita el conocimiento en la aplicación. Revisa `git diff` y realiza las operaciones Git manualmente. Cierra las fichas antes de hacer pull y recarga el catálogo desde Configuración. No hay transacción compartida entre Git y una edición web concurrente: si cambia la revisión, vuelve a cargar antes de reaplicar.
 - Desde Datos y copias puedes guardar el archivo privado de un expediente, hacer una copia de la instalación o revisar el impacto de una restauración. Mantén los ZIP fuera del repositorio y no los compartas sin revisar su contenido.
+
+### Más de 100 herramientas configurables a tu gusto
+![](docs/img/Screenshot%20from%202026-12-05%2016-31-22.png)
+
+### Metodología editable
+![](docs/img/Screenshot%20from%202026-12-05%2016-35-31.png)
+
+### Generacion de informes
+![](docs/img/Screenshot%20from%202026-12-05%2016-36-41.png)
 
 ## Validación
 
