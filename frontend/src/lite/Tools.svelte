@@ -72,7 +72,9 @@
   let groups = $derived.by(() => {
     const byCategory = new Map<string, Entry[]>();
     for (const entry of visible) {
-      for (const id of entry.input_types.length ? entry.input_types : ["none"]) {
+      // With a category filter, only that category's group is shown, not the entries' other categories.
+      const ids = filters.input !== "all" ? [filters.input] : entry.input_types.length ? entry.input_types : ["none"];
+      for (const id of ids) {
         if (!byCategory.has(id)) byCategory.set(id, []);
         byCategory.get(id)?.push(entry);
       }

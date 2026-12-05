@@ -1,3 +1,4 @@
+name: inspector-g
 services:
   inspector-g:
     build:
@@ -5,18 +6,25 @@ services:
       args:
         INSPECTOR_G_UID: ${INSPECTOR_G_UID:-1000}
         INSPECTOR_G_GID: ${INSPECTOR_G_GID:-1000}
+    image: inspector-g:lite
     ports:
       - '127.0.0.1:8765:8765'
     volumes:
-      - ./catalog:/app/catalog
       - research:/data
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m
+    # Each engine runs inside bubblewrap (own user, network and mount namespaces, no user data), as on Linux.
+    # bwrap needs to create namespaces and mount a fresh /proc, which Docker's default seccomp profile and
+    # masked /proc paths forbid. The container keeps no capabilities, a non-root user, a read-only root and
+    # no-new-privileges; the startup probe disables every engine if isolation cannot be verified.
     security_opt:
       - no-new-privileges:true
+      - seccomp=unconfined
+      - systempaths=unconfined
     cap_drop:
       - ALL
     init: true
+    restart: unless-stopped
 volumes:
   research:

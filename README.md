@@ -18,17 +18,22 @@ Motores internos: Sherlock, Maigret, SpiderFoot (paquete del sistema, solo `sfp_
 
 El instalador usa un entorno virtual y una versión comprobada de Node.js, sin instalar paquetes globales. `./inspector-g repair [exiftool|phoneinfoga]` reinstala dependencias fijadas desde el host; reinicia el servicio o vuelve a comprobar versiones en Herramientas locales. Los motores no verificados no se ejecutan. Consulta [G0](docs/G0.md) para fuentes y limitaciones.
 
-## Docker Compose / Windows con WSL2
+## Windows (Docker Desktop)
 
-En Linux o desde la distribución WSL2 integrada en Docker Desktop (contenedores Linux), sitúa el clon en el sistema de archivos Linux, no en un montaje de Windows. Ejecuta desde la raíz:
+1. Instala [Docker Desktop](https://www.docker.com/products/docker-desktop/) con el motor WSL2 (opción por defecto).
+2. Descarga o clona el repositorio y haz doble clic en `Inspector-G.cmd`.
+
+El lanzador inicia Docker Desktop si hace falta, construye la imagen la primera vez (varios minutos; incluye los motores fijados) y abre <http://127.0.0.1:8765>. Para detenerlo: `Inspector-G.cmd stop`. Las siguientes veces arranca en segundos.
+
+## Docker Compose (Linux)
 
 ```sh
-INSPECTOR_G_UID="$(id -u)" INSPECTOR_G_GID="$(id -g)" docker compose up --build -d
+docker compose up --build
 ```
 
-Usa <http://127.0.0.1:8765> desde el anfitrión. El directorio `catalog/` se monta entero para que el reemplazo atómico funcione. Debe ser escribible por el UID/GID del usuario no privilegiado del contenedor. El volumen `research` conserva los datos al recrear el contenedor. No uses `down -v` para detener el servicio, porque elimina el volumen.
+Los datos y el catálogo editable viven en el volumen `research` (el catálogo de la imagen solo lo inicializa la primera vez). No uses `down -v`: elimina el volumen. El puerto se publica solo en loopback; el servicio no monta el socket Docker ni carpetas del anfitrión.
 
-El puerto se publica solo en loopback y el servicio no monta el socket Docker ni todo el directorio personal. La reparación del contenedor se hace reconstruyendo la imagen desde el host. La comprobación estática de Compose no equivale a una instalación verificada; Docker Linux y Docker Desktop/WSL2 no se pudieron ejecutar en el entorno de auditoría. Los motores permanecen deshabilitados en Docker.
+Cada motor se ejecuta dentro de bubblewrap, igual que en Linux nativo. Para ello el contenedor usa `seccomp=unconfined` y `systempaths=unconfined` (necesarios para crear espacios de nombres y montar `/proc`); conserva usuario sin privilegios, raíz de solo lectura, sin capabilities y `no-new-privileges`. Si el aislamiento no se verifica al arrancar, todos los motores quedan deshabilitados. Verificado con Docker rootless 28.5 en Linux; Docker Desktop en Windows no se ha probado en una máquina Windows real.
 
 ## Datos y Git
 

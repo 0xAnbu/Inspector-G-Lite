@@ -104,5 +104,14 @@ case "${1:-start}" in
     PATH="$(node_dir)/bin:$PATH" npm --prefix "$ROOT/frontend" run --silent check
     exec "$VENV/bin/python" -m pytest "${@:2}"
     ;;
-  *) die "uso: ./inspector-g [start|install|diagnose|repair|test]" ;;
+  docker)
+    # Compose cannot print custom lines in detached mode, hence this wrapper.
+    command -v docker >/dev/null || die "falta Docker"
+    if ! docker info >/dev/null 2>&1 && [[ -S "/run/user/$(id -u)/docker.sock" ]]; then
+      export DOCKER_HOST="unix:///run/user/$(id -u)/docker.sock"
+    fi
+    (cd "$ROOT" && docker compose up --build -d "${@:2}")
+    printf 'Desplegado en: http://127.0.0.1:8765\n'
+    ;;
+  *) die "uso: ./inspector-g [start|install|diagnose|repair|test|docker]" ;;
 esac

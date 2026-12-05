@@ -25,14 +25,11 @@ class Result:
 class Sandbox:
     """Offline-only namespace runner. User data is never part of its mount plan."""
 
-    def __init__(self, data: Path, *, container: bool = False):
+    def __init__(self, data: Path):
         self.data = data
-        self.container = container
         self.error = self._probe()
 
     def _probe(self) -> str | None:
-        if self.container:
-            return 'Aislamiento de motores no verificado en Docker.'
         if not all(os.access(path, os.X_OK) for path in (BWRAP, PRLIMIT, PYTHON)):
             return 'Instala bubblewrap, util-linux y Python del sistema.'
         try:

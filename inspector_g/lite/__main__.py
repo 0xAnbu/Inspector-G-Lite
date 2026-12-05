@@ -1,6 +1,7 @@
 import argparse
 import fcntl
 import os
+import shutil
 from pathlib import Path
 import sys
 
@@ -23,9 +24,15 @@ def main() -> int:
     frontend = Path(os.environ.get('INSPECTOR_G_FRONTEND') or REPO_ROOT / 'frontend' / 'dist')
     knowledge = Path(os.environ.get('INSPECTOR_G_KNOWLEDGE') or REPO_ROOT / 'catalog')
     container = os.environ.get('INSPECTOR_G_CONTAINER') == '1' and Path('/.dockerenv').exists()
+    if container and not os.environ.get('INSPECTOR_G_KNOWLEDGE'):
+        # The editable catalog lives in the data volume; the copy shipped in the image seeds it once.
+        seeded = data.parent / 'catalog'
+        if not seeded.exists():
+            shutil.copytree(knowledge, seeded)
+        knowledge = seeded
     if args.action == 'diagnose':
         print(f'Python {sys.version.split()[0]} · datos: {data} · interfaz: {frontend}')
-        print('Contenedor: motores deshabilitados sin prueba de aislamiento' if container else 'Instalación Linux nativa')
+        print('Contenedor Docker' if container else 'Instalación Linux nativa')
         if not (frontend / 'index.html').is_file():
             print('Interfaz compilada no disponible. Ejecuta ./inspector-g install.', file=sys.stderr)
             return 1

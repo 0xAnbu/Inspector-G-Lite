@@ -8,6 +8,8 @@
 !frontend/vite.config.ts
 !frontend/src/
 !frontend/src/**
+!catalog/
+!catalog/**
 !inspector_g/
 !inspector_g/__init__.py
 !inspector_g/lite/

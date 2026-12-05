@@ -31,7 +31,7 @@ def create_app(data_dir: Path, *, frontend: Path | None = None, port: int = 8765
     db.initialize(*schemas)
     directory = knowledge_dir if knowledge_dir is not None else REPO_ROOT / 'catalog'
     library = knowledge.Knowledge(directory)
-    sandbox = Sandbox(db.root, container=container)
+    sandbox = Sandbox(db.root)
 
     def tool_ids(scope: Scope, requested: list[str]) -> dict[str, str]:
         available: dict[str, str] = {}
