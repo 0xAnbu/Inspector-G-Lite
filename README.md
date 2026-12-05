@@ -2,7 +2,7 @@
 
 Aplicación local, en español, para organizar una investigación, conservar evidencias y redactar informes. Solo escucha en loopback. No requiere cuenta, nube ni base de datos remota.
 
-![](docs/img/Screenshot%20from%202026-12-05%2016-22-26.png)
+![](docs/img/Screenshot%20from%202026-12-05%2019-10-14.png)
 
 ## Linux
 
