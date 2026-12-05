@@ -20,10 +20,14 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN python3 -m venv /opt/inspector-g \
     && /opt/inspector-g/bin/pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+# Pinned engine releases, installed exactly as `./inspector-g install` does on Linux. Only the installer and its
+# import are copied first, so this slow layer is rebuilt only when the pinned versions change.
+COPY inspector_g/__init__.py ./inspector_g/
+COPY inspector_g/lite/__init__.py inspector_g/lite/db.py inspector_g/lite/install_tools.py ./inspector_g/lite/
+RUN /opt/inspector-g/bin/python -m inspector_g.lite.install_tools && chmod -R a+rX /app/.tools
 COPY inspector_g/ ./inspector_g/
 COPY catalog/ ./catalog/
-# Pinned engine releases, installed exactly as `./inspector-g install` does on Linux.
-RUN /opt/inspector-g/bin/python -m inspector_g.lite.install_tools && chmod -R a+rX /app
+RUN chmod -R a+rX /app/inspector_g /app/catalog
 COPY --from=frontend /build/dist ./frontend/dist
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 INSPECTOR_G_CONTAINER=1 INSPECTOR_G_DATA=/data
 USER inspector

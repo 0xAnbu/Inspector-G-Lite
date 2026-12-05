@@ -1,5 +1,6 @@
 import argparse
 import fcntl
+import json
 import os
 import shutil
 from pathlib import Path
@@ -9,6 +10,34 @@ import uvicorn
 
 from .app import create_app
 from .db import REPO_ROOT
+
+
+def merge_shipped_tools(shipped: Path, catalog: Path) -> None:
+    """Add tool entries that a newer image ships (e.g. new engines) to the volume catalog.
+
+    Entries already offered once are remembered, so tools the investigator deleted are never re-added and
+    existing entries are never modified.
+    """
+    from .knowledge_documents import Catalog, render
+    offered = catalog.with_name('.shipped-ids.json')
+    current = Catalog.model_validate_json(catalog.read_bytes())
+    image = Catalog.model_validate_json(shipped.read_bytes())
+    present = {entry.id for entry in current.entries}
+    try:
+        known = set(json.loads(offered.read_text(encoding='utf-8')))
+        new = [entry for entry in image.entries if entry.id not in known and entry.id not in present]
+    except (OSError, ValueError):
+        # First upgrade without a record: only engines whose adapter is missing from the volume are added.
+        adapters = {(entry.scope, entry.adapter_id) for entry in current.entries if entry.adapter_id}
+        new = [entry for entry in image.entries if entry.adapter_id and entry.id not in present
+               and (entry.scope, entry.adapter_id) not in adapters]
+        known = present
+    if new:
+        document = current.model_copy(update={'entries': [*current.entries, *new]})
+        staged = catalog.with_suffix('.tmp')
+        staged.write_bytes(render(Catalog.model_validate(document.model_dump())))
+        os.replace(staged, catalog)
+    offered.write_text(json.dumps(sorted(known | {entry.id for entry in image.entries})), encoding='utf-8')
 
 
 def main() -> int:
@@ -29,6 +58,8 @@ def main() -> int:
         seeded = data.parent / 'catalog'
         if not seeded.exists():
             shutil.copytree(knowledge, seeded)
+        else:
+            merge_shipped_tools(knowledge / 'tools.json', seeded / 'tools.json')
         knowledge = seeded
     if args.action == 'diagnose':
         print(f'Python {sys.version.split()[0]} · datos: {data} · interfaz: {frontend}')
