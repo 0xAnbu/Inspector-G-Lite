@@ -1,6 +1,6 @@
 <script lang="ts">
   import Modal from "../components/ui/Modal.svelte";
-  import { request, type Scope } from "./api";
+  import { json, request, type Scope } from "./api";
   import { describe, evidencePath, hashHref, kindName, kinds, methods, stamp, stateClass, states,
            type EvidenceDetail, type EvidenceRow } from "./evidence";
   import EvidenceDetailLite from "./EvidenceDetailLite.svelte";
@@ -25,6 +25,8 @@
   let refresh = $state(0);
   let addOpen = $state(false);
   let detailOpen = $state(false);
+  let reviewing = $state<string | null>(null);
+  let reviewError = $state("");
 
   const href = (patch: Record<string, string | undefined>) => hashHref(params, patch);
   function go(patch: Record<string, string | undefined>) { location.hash = href(patch); }
@@ -66,6 +68,19 @@
   });
 
   function update(row: EvidenceDetail) { detail = row; refresh += 1; }
+  // Quick review from the card: validating here always records the "manual" method.
+  async function quickReview(card: EvidenceRow, state: "pending" | "validated" | "discarded") {
+    if (!caseId || reviewing) return;
+    reviewing = card.id;
+    reviewError = "";
+    try {
+      const payload = state === "validated" ? {state, method: "manual", confidence: null} : {state};
+      const row = await request<EvidenceDetail>(evidencePath(caseId, effectiveScope, `/${encodeURIComponent(card.id)}/state`), json(payload));
+      if (detail?.id === row.id) detail = row;
+      refresh += 1;
+    } catch (problem) { reviewError = describe(problem); }
+    finally { reviewing = null; }
+  }
   function openEvidence(id: string) { go({evidence: id, add: undefined}); }
   function closeDetail() {
     if (location.hash.split("?")[0] === "#/evidencias" && readHash().has("evidence")) go({evidence: undefined});
@@ -142,6 +157,7 @@
       <a class="primary action" href={href({add: "1", evidence: undefined})}>＋ Añadir evidencia</a>
     </section>
   {:else}
+    {#if reviewError}<p role="alert" class="error">{reviewError}</p>{/if}
     <div class="cards" aria-busy={loading}>
       {#each cards as card (card.id)}
         <article class="card" class:pending={card.state === "pending"} class:discarded={card.state === "discarded"}>
@@ -155,6 +171,12 @@
               <span class="tooltip" id={`tools-${card.id}`} role="tooltip">{card.tool_names.join(", ") || "Sin herramientas identificadas"}</span>
             </button>
             <span>{card.observation_count} obs. · {card.source_count} fuentes</span>
+          </div>
+          <div class="card-actions">
+            {#if card.state === "pending"}<button type="button" class="primary" disabled={!!reviewing} onclick={() => void quickReview(card, "validated")} aria-label={`Validar ${card.title}`}>Validar</button>
+            {:else if card.state === "validated"}<button type="button" disabled={!!reviewing} class="unvalidate" onclick={() => void quickReview(card, "pending")} aria-label={`Desvalidar ${card.title}`}>Desvalidar</button>
+            {:else}<button type="button" disabled={!!reviewing} onclick={() => void quickReview(card, "pending")} aria-label={`Restaurar ${card.title}`}>Restaurar</button>{/if}
+            {#if card.state !== "discarded"}<button type="button" class="discard" disabled={!!reviewing} onclick={() => void quickReview(card, "discarded")} aria-label={`Descartar ${card.title}`}>Descartar</button>{/if}
           </div>
         </article>
       {/each}
@@ -199,6 +221,12 @@
   .counter { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; background: transparent; padding: 0; min-height: 0; border: 0; color: var(--b); cursor: help; font: inherit; }
   .tooltip { position: absolute; visibility: hidden; width: max-content; max-width: 16rem; inset: auto auto calc(100% + .4rem) 50%; transform: translateX(-50%); background: #172231; color: var(--text); border: 1px solid var(--b); padding: .45rem .6rem; overflow-wrap: anywhere; }
   .counter:is(:hover,:focus) .tooltip { visibility: visible; }
+  /* The row lets clicks through to the card link; only the buttons themselves capture them. */
+  .card-actions { position: relative; z-index: 1; display: flex; gap: 8px; margin-top: 12px; pointer-events: none; }
+  .card-actions button { pointer-events: auto; }
+  .card-actions .unvalidate { color: var(--warn); border-color: #ffd07866; }
+  .card-actions .discard:not(:disabled):hover { color: var(--bad); border-color: var(--bad); background: var(--bad-surface); }
+  .card-actions button { min-height: 32px; padding: 6px 12px; font-size: 12px; }
   .error { color: var(--bad); }
   .empty { margin-top: .65rem; }
 </style>

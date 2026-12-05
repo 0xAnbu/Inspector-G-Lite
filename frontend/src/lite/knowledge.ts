@@ -8,6 +8,9 @@ export const types = {
   url: "URL", location: "Ubicación",
 } as const;
 export type InputType = keyof typeof types;
+// Tool categories: data types plus "Utilidades", which groups tools but is never investigated.
+export const toolTypes = { ...types, utility: "Utilidades" } as const;
+export type ToolType = keyof typeof toolTypes;
 export const costs = { free: "Gratis", freemium: "Freemium", paid: "De pago" } as const;
 export const statuses = { working: "Funciona", broken: "No funciona" } as const;
 export const geographies = { global: "Global", spain: "España", us_only: "Solo EE. UU.", restricted: "Otra restricción" } as const;
@@ -22,7 +25,7 @@ export type ToolFields = {
   favorite: boolean; hidden: boolean; status: Status | null; cost: Cost | null; geography: Geography | null;
   spain_available: boolean | null; account_required: boolean | null; api_key_required: boolean | null;
   subscription_required: boolean | null; integration: Integration; adapter_id: string | null;
-  input_types: InputType[]; instructions: string; template: Template | null; verified_on: string | null;
+  input_types: ToolType[]; instructions: string; template: Template | null; verified_on: string | null;
   verification_kind: "own" | "documented" | null; verification_note: string; notes: string;
 };
 export type Entry = ToolFields & { id: string; scope: Scope };

@@ -21,6 +21,8 @@ Status = Literal["working", "broken"]
 Integration = Literal["internal", "external"]
 Geography = Literal["global", "spain", "us_only", "restricted"]
 InputType = Literal["alias", "name", "email", "phone", "domain", "file", "image", "company_name", "ip", "company_registry", "url", "location"]
+# Tool categories: the investigable data types plus "utility", which only groups tools and is never investigated.
+ToolType = Literal[InputType, "utility"]
 Adapter = Literal["sherlock", "maigret", "spiderfoot", "exiftool", "phonenumbers", "holehe", "ghunt", "h8mail", "phoneinfoga", "ignorant", "maltego"]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$")]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
@@ -82,7 +84,7 @@ class Entry(Model):
     subscription_required: StrictBool | None = None
     integration: Integration = "external"
     adapter_id: Adapter | None = None
-    input_types: list[InputType] = Field(default_factory=list, max_length=12)
+    input_types: list[ToolType] = Field(default_factory=list, max_length=13)
     instructions: Text = ""
     template: Template | None = None
     verified_on: Date | None = None
@@ -107,10 +109,6 @@ class Entry(Model):
 
     @model_validator(mode="after")
     def consistent(self):
-        if self.url is None and not self.url_note.strip():
-            raise ValueError("Indica el motivo si no consta un enlace oficial")
-        if self.status == "working" and not (self.verified_on and self.verification_kind and self.verification_note.strip()):
-            raise ValueError("El estado Funciona requiere fecha, tipo y nota o fuente de verificación")
         if (self.geography in {"global", "spain"} and self.spain_available is not True
                 or self.geography == "us_only" and self.spain_available is not False):
             raise ValueError("El acceso geográfico no concuerda con la disponibilidad desde España")

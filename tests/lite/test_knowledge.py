@@ -104,11 +104,14 @@ def test_missing_category_and_unsafe_template_leave_catalog_unchanged(knowledge)
         {"url": "javascript:alert(1)"},
         {"template": {"input_type": "domain", "url": "https://{domain}.example.org/"}},
         {"template": {"input_type": "domain", "url": "https://example.org/#{domain}"}},
-        {"status": "working"},
     ]:
         response = client.patch(path, json={"revision": before["revision"], "changes": changes})
         assert response.status_code == 422, response.json()
         assert client.get(API + "/catalog").json() == before
+    # User decision: "Funciona" needs no verification data; "Utilidades" is a valid tool category.
+    changes = {"status": "working", "input_types": ["utility"], "url": None}
+    response = client.patch(path, json={"revision": before["revision"], "changes": changes})
+    assert response.status_code == 200, response.json()
 
 
 def test_catalog_import_previews_id_collisions_and_requires_explicit_actions(knowledge):

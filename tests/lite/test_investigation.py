@@ -25,7 +25,9 @@ def api(tmp_path):
             {**base, 'id': 'hidden', 'name': 'Oculta', 'hidden': True},
             {**base, 'id': 'broken', 'name': 'No funciona', 'status': 'broken'},
             {**base, 'id': 'wrong-type', 'name': 'Correo', 'input_types': ['email']},
-            {**base, 'id': 'other-scope', 'scope': 'companies', 'name': 'Empresas'}]
+            {**base, 'id': 'other-scope', 'scope': 'companies', 'name': 'Empresas'},
+            # Working without verification data, no link: only name and category are required.
+            {'id': 'utility', 'scope': 'people', 'name': 'Conversor', 'input_types': ['utility', 'alias'], 'status': 'working'}]
     (directory / 'tools.json').write_text(json.dumps({'schema_version': 1, 'entries': rows}), encoding='utf-8')
     app = FastAPI()
     app.include_router(cases.router(db, lambda _: pytest.fail('Unexpected deletion')))
@@ -71,7 +73,9 @@ def test_dashboard_agrees_with_active_evidence_and_excludes_other_cases_and_scop
 def test_recommendations_filter_sort_and_expose_only_local_preview_metadata(api):
     response = api.get('/api/investigation/recommendations', params={'scope': 'people', 'kind': 'alias'})
     assert response.status_code == 200
-    assert [row['id'] for row in response.json()['entries']] == ['favorite', 'verified', 'free']
+    assert [row['id'] for row in response.json()['entries']] == ['favorite', 'verified', 'utility', 'free']
+    # "Utilidades" categorises tools only: it is not an investigable data type.
+    assert api.get('/api/investigation/recommendations', params={'scope': 'people', 'kind': 'utility'}).status_code == 422
     favorite = api.get('/api/investigation/recommendations?scope=people&kind=alias',
                        follow_redirects=False).json()['entries'][0]
     assert favorite['template'] == {'input_type': 'alias', 'url': 'https://example.org/?q={alias}'}

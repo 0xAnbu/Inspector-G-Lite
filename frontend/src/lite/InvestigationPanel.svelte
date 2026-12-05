@@ -75,7 +75,6 @@
   let routes = $state<Route[]>([]);
   let errors = $state<Record<string, string>>({});
   let operationError = $state("");
-  let authorized = $state(false);
   let submitting = $state(false);
   let replayLoading = $state(false);
   let waitingCancel = $state<string[]>([]);
@@ -97,7 +96,7 @@
   const route = $derived(routes.find(item => draft.form.kind && item.input_types.includes(draft.form.kind)) ??
     routes.find(item => !item.input_types.length));
   const routeProgress = $derived(progress?.routes.find(item => item.id === route?.id));
-  const canSubmit = $derived(authorized && !!form.kind && selection.length > 0 && !submitting && !replayLoading &&
+  const canSubmit = $derived(!!form.kind && selection.length > 0 && !submitting && !replayLoading &&
     (fileKind(form.kind) ? Boolean(form.file || form.original) : Boolean(form.value.trim())));
 
   function engineBlock(engine: Engine) {
@@ -111,12 +110,10 @@
 
   function toggleEngine(id: string) {
     form.selection = selection.includes(id) ? selection.filter(current => current !== id) : [...selection, id];
-    authorized = false;
   }
 
   function changeKind(kind: InputType) {
     Object.assign(form, blank(kind));
-    authorized = false;
     operationError = "";
   }
 
@@ -237,8 +234,8 @@
       // A deliberate submission keeps its data context if the view is left during upload.
       await request<Job[]>(`${path}/executions`, json({ scope: targetScope, kind, value,
         context: context ? (kind === "phone" ? context.toUpperCase() : context) : null, tool_ids: picked,
-        request_id: crypto.randomUUID().replaceAll("-", ""), authorized: true }));
-      if (!life.signal.aborted) { authorized = false; void poll(); }
+        request_id: crypto.randomUUID().replaceAll("-", "") }));
+      if (!life.signal.aborted) void poll();
     } catch (error) {
       if (!life.signal.aborted) operationError = errorText(error);
     } finally {
@@ -262,7 +259,6 @@
   async function prepareReplay(job: Job) {
     replayLoading = true;
     operationError = "";
-    authorized = false;
     try {
       const original = fileKind(job.kind)
         ? await request<FileInfo>(`${casePath}/execution-input/${job.input}`, { signal: life.signal }) : null;
@@ -332,7 +328,7 @@
   {#if draft.replay}
     <div class="row">
       <p>Se creará una ejecución nueva en el ámbito original. Revisa el dato, los motores y la autorización.</p>
-      <button type="button" disabled={submitting} onclick={() => { draft.replay = null; authorized = false; operationError = ""; }}>Volver al dato nuevo</button>
+      <button type="button" disabled={submitting} onclick={() => { draft.replay = null; operationError = ""; }}>Volver al dato nuevo</button>
     </div>
   {/if}
   <div class="fieldrow">
@@ -347,11 +343,11 @@
       <label class="field">Archivo local
         <input type="file" disabled={submitting}
           accept={form.kind === "image" ? "image/jpeg,image/png,image/gif,image/tiff,image/webp" : "image/jpeg,image/png,image/gif,image/tiff,image/webp,application/pdf"}
-          onchange={event => { form.file = event.currentTarget.files?.[0] ?? null; form.original = null; authorized = false; }} />
+          onchange={event => { form.file = event.currentTarget.files?.[0] ?? null; form.original = null; }} />
       </label>
     {:else}
       <label class="field">Valor
-        <input bind:value={form.value} oninput={() => { authorized = false; }} disabled={submitting || !form.kind}
+        <input bind:value={form.value} disabled={submitting || !form.kind}
           maxlength={form.kind === "url" ? 2048 : 300} autocomplete="off" />
       </label>
     {/if}
@@ -367,7 +363,7 @@
     <details bind:open={form.advanced}>
       <summary>Opciones avanzadas</summary>
       <label class="field">{form.kind === "phone" ? "Región de numeración (ISO, p. ej. ES)" : "Jurisdicción de la organización"}
-        <input bind:value={form.context} oninput={() => { authorized = false; }} disabled={submitting} maxlength={form.kind === "phone" ? 2 : 100} autocomplete="off" />
+        <input bind:value={form.context} disabled={submitting} maxlength={form.kind === "phone" ? 2 : 100} autocomplete="off" />
       </label>
       {#if form.kind === "phone"}<p class="small">Necesaria para Phonenumbers si el número no empieza con +.</p>{/if}
     </details>
@@ -389,10 +385,9 @@
       {/each}
     </div>
   {:else if form.kind && parallelism !== null}<p>No hay motores locales compatibles con este tipo de dato.</p>{/if}
-  <label class="authorization"><input type="checkbox" bind:checked={authorized} disabled={submitting} /> Confirmo que el dato es propio o tengo autorización para analizarlo{selection.some(id => matching.find(engine => engine.id === id)?.network) ? " y para transmitirlo a los servicios públicos que consultan los motores seleccionados" : ""}.</label>
   <div class="row actions">
     <button type="button" class="ghost" disabled={!eligible.length || submitting} onclick={() => {
-      form.selection = selection.length === eligible.length ? [] : eligible.map(engine => engine.id); authorized = false;
+      form.selection = selection.length === eligible.length ? [] : eligible.map(engine => engine.id);
     }}>{eligible.length && selection.length === eligible.length ? "Deseleccionar todas" : "Seleccionar todas las elegibles"}</button>
     <button type="submit" class="primary" disabled={!canSubmit}>{submitting ? "Enviando…" : draft.replay ? "Repetir ejecución" : "▷ Ejecutar"}</button>
   </div>
@@ -546,14 +541,14 @@
   .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
   .engine { display: flex; align-items: start; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); }
   .unavailable { background: var(--frame-fill); }
-  .engine input, .authorization input { margin-top: 0.3em; flex: none; }
-  .authorization { display: flex; align-items: start; gap: 0.4em; margin: 16px 0; }
-  .run-progress { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+  .engine input { margin-top: 0.3em; flex: none; }
+  .run-progress { border-top: 1px solid #354359; margin-top: 20px; padding-top: 18px; }
   .actions { justify-content: space-between; }
   .action-link { min-height: var(--control-h); padding: 10px 14px; }
   .job, .recommendation { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
   .job > button { flex: none; }
-  .job progress { width: min(100%, 24rem); }
+  .job > div { flex: 1; min-width: 0; }
+  .job progress { width: 100%; }
   .recommendation { flex-wrap: wrap; }
   .recommendations > summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none; margin-bottom: 8px; }
   .recommendations > summary h2 { display: inline-block; margin: 4px 0 0; border-left: 3px solid var(--pink); padding-left: 10px; color: var(--text); font-size: 17px; }

@@ -39,9 +39,8 @@ def test_offline_engines_persist_positive_negative_and_idempotent_runs(tmp_path)
         assert not any(rows[key]['available'] for key in ('maltego',))
         case = api.post('/api/cases', headers=HEADERS, json={'name':'Autorizado de prueba','scope':'people'}).json()['id']
         url = f'/api/cases/{case}/executions'
-        phones = {'scope':'companies','kind':'phone','value':'+12025550123','authorized':True,
+        phones = {'scope':'companies','kind':'phone','value':'+12025550123',
                   'tool_ids':['phonenumbers','phoneinfoga'],'request_id':'a'*32}
-        assert api.post(url, headers=HEADERS, json={**phones, 'authorized':False}).status_code == 422
         assert api.post(url, headers=HEADERS, json={**phones, 'tool_ids':['maltego']}).status_code == 422
         response = api.post(url, headers=HEADERS, json=phones)
         assert response.status_code == 202, response.json()
@@ -59,8 +58,7 @@ def test_offline_engines_persist_positive_negative_and_idempotent_runs(tmp_path)
             artifact = api.post(f'/api/cases/{case}/execution-input', headers=HEADERS,
                                 files={'file':('fixture.jpg',original,'image/jpeg')}).json()
         assert artifact['sha256'] == expected
-        file_run = api.post(url, headers=HEADERS, json={'scope':'people','kind':'image', 'value':artifact['id'],
-                             'authorized':True,'tool_ids':['exiftool'],'request_id':'c'*32}).json()[0]
+        file_run = api.post(url, headers=HEADERS, json={'scope':'people','kind':'image', 'value':artifact['id'],'tool_ids':['exiftool'],'request_id':'c'*32}).json()[0]
         assert _status(api, case, file_run['id'])['state'] == 'completed'
         with api.app.state.db.transaction() as conn:
             persisted = conn.execute('SELECT e.scope,e.state,o.tool_name,o.tool_version,o.execution_id,o.data '
@@ -135,10 +133,9 @@ def test_network_engines_real_public_test_identifiers_group_profiles(tmp_path):
         case = api.post('/api/cases', headers=HEADERS, json={'name': 'N4', 'scope': 'people'}).json()['id']
         url = f'/api/cases/{case}/executions'
         runs = api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'alias', 'value': 'blue',
-                        'context': 'GitLab', 'authorized': True, 'tool_ids': ['sherlock', 'maigret'],
+                        'context': 'GitLab', 'tool_ids': ['sherlock', 'maigret'],
                         'request_id': 'd' * 32}).json()
-        domain = api.post(url, headers=HEADERS, json={'scope': 'companies', 'kind': 'domain', 'value': 'example.com',
-                          'authorized': True, 'tool_ids': ['spiderfoot'], 'request_id': 'e' * 32}).json()
+        domain = api.post(url, headers=HEADERS, json={'scope': 'companies', 'kind': 'domain', 'value': 'example.com', 'tool_ids': ['spiderfoot'], 'request_id': 'e' * 32}).json()
         for run in runs + domain:
             assert _status_long(api, case, run['id'])['state'] == 'completed'
         with api.app.state.db.transaction() as conn:
@@ -175,7 +172,7 @@ def test_credentials_are_private_validated_and_required_by_ghunt(tmp_path):
         assert api.put('/api/credentials/h8mail', headers=HEADERS, json={'values': {'hibp': None}}).json()['h8mail']['hibp'] is False
         case = api.post('/api/cases', headers=HEADERS, json={'name': 'Credenciales', 'scope': 'people'}).json()['id']
         missing = api.post(f'/api/cases/{case}/executions', headers=HEADERS, json={
-            'scope': 'people', 'kind': 'email', 'value': 'prueba@example.com', 'authorized': True,
+            'scope': 'people', 'kind': 'email', 'value': 'prueba@example.com',
             'tool_ids': ['ghunt'], 'request_id': 'f' * 32})
         rows = {r['id']: r for r in api.get('/api/engines').json()['engines']}
         if rows['ghunt']['available']:
@@ -192,10 +189,8 @@ def test_account_engines_real_runs_keep_no_secrets(tmp_path):
             pytest.skip('Motores de cuentas no instalados')
         case = api.post('/api/cases', headers=HEADERS, json={'name': 'N4 cuentas', 'scope': 'people'}).json()['id']
         url = f'/api/cases/{case}/executions'
-        runs = api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'email', 'value': 'test@gmail.com',
-                        'authorized': True, 'tool_ids': ['holehe', 'h8mail'], 'request_id': '1' * 32}).json()
-        runs += api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'phone', 'value': '+12025550123',
-                         'authorized': True, 'tool_ids': ['ignorant'], 'request_id': '2' * 32}).json()
+        runs = api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'email', 'value': 'test@gmail.com', 'tool_ids': ['holehe', 'h8mail'], 'request_id': '1' * 32}).json()
+        runs += api.post(url, headers=HEADERS, json={'scope': 'people', 'kind': 'phone', 'value': '+12025550123', 'tool_ids': ['ignorant'], 'request_id': '2' * 32}).json()
         states = {run['adapter_id'] if 'adapter_id' in run else run['tool_name']: _status_long(api, case, run['id'])['state']
                   for run in runs}
         assert set(states.values()) <= {'completed', 'no_results'}, (states, api.get(url).json())

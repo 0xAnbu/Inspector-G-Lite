@@ -8,5 +8,7 @@
   - Diseño: cascada final del HTML V8 en `frontend/src/lite/v8.css`; Herramientas, Evidencias, Metodología, Informes y Configuración alineados con la referencia; modales con marco cortado y fondo semitransparente.
   - Verificador de migración sin Git: fuentes en `docs/knowledge-sources/` e `inspector_g/data/assets/` con SHA-256 fijo.
 - Segunda ronda (sin commit): selectores propios con búsqueda (`frontend/src/lite/selects.ts`), confirmaciones en modal (`ConfirmHost.svelte`), modales semitransparentes sin velo, recomendaciones plegables, grafo con nodo central del expediente, informe por defecto al crear expediente con texto inicial y pestañas Vista/Edición, categorías = tipos de dato (catálogo migrado; nombre antiguo en notas), formulario de herramienta con básicos ampliados y categoría desplegable con casillas.
+- Decisión del usuario: se elimina la casilla de autorización previa a ejecutar motores (implícita en el uso); afecta R040, R073 y AC-90.
+- Decisión del usuario: «Funciona» sin verificación obligatoria (R137) y sin motivo obligatorio si falta URL; categoría «Utilidades» solo para herramientas.
 - Última prueba: `./inspector-g test -q` → 72 passed, svelte-check 0 errores.
 - Pendiente: N4 de GHunt (necesita credenciales del usuario); aserción específica por fila para las 163 IMPLEMENTED; capturas comparativas sistemáticas a las 4 resoluciones; Docker cuando se retome.

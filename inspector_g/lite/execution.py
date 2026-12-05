@@ -82,7 +82,6 @@ class Batch(BaseModel):
     context: str | None = Field(default=None, max_length=100)
     tool_ids: list[ToolKey] = Field(min_length=1, max_length=11)
     request_id: str = Field(pattern=r'^[0-9a-f]{32}$')
-    authorized: bool = False
 
 
 def _type(data: bytes) -> str | None:
@@ -177,8 +176,6 @@ class Runner:
                 raise
 
     def submit(self, case_id: str, payload: Batch):
-        if not payload.authorized:
-            raise HTTPException(422, 'Confirma que el dato es propio o tienes autorización para analizarlo.')
         value = valid_input(payload.kind, payload.scope, payload.value, payload.context)
         selected = sorted(set(payload.tool_ids))
         tools = self.tool_ids(payload.scope, selected)

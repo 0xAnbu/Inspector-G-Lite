@@ -11,7 +11,7 @@
   import { json, request } from "./api";
   import KnowledgeToolForm from "./KnowledgeToolForm.svelte";
   import { blankTool, costs, errorText, fold, geographies, integrations, knowledgeApi, param, scopeNames, statuses,
-    templateDestination, toolFields, types, withParam, yesNo, type Catalog, type Entry, type InputType, type Snapshot,
+    templateDestination, toolFields, toolTypes, types, withParam, yesNo, type Catalog, type Entry, type InputType, type Snapshot, type ToolType,
     type Statistics, type ToolFields } from "./knowledge";
 
   let { caseId, scope }: { caseId?: string; scope: Scope } = $props();
@@ -43,8 +43,8 @@
   const costOrder = { free: 0, freemium: 1, paid: 2 };
   let writable = $derived(!!snapshot.data && !snapshot.error && !busy);
   // A tool's category is the data type it accepts; tools without one are listed last for review.
-  const groupIds = [...Object.keys(types), "none"] as (InputType | "none")[];
-  const groupName = (id: InputType | "none") => id === "none" ? "Sin categoría" : types[id];
+  const groupIds = [...Object.keys(toolTypes), "none"] as (ToolType | "none")[];
+  const groupName = (id: ToolType | "none") => id === "none" ? "Sin categoría" : toolTypes[id];
   let scoped = $derived((snapshot.data?.entries ?? []).filter(entry => entry.scope === scope));
   let detail = $derived(scoped.find(entry => entry.id === detailId));
   let usage = $derived(new Map((stats?.tools ?? []).map(row => [row.tool_id, row])));
@@ -60,7 +60,7 @@
       if (filters.integration !== "all" && filters.integration !== entry.integration) return false;
       if (filters.spain !== "all" && filters.spain !== (entry.spain_available === null ? "unknown" : String(entry.spain_available))) return false;
       if (filters.input !== "all" && !entry.input_types.some(type => type === filters.input)) return false;
-      return !search || fold([entry.name, ...entry.aliases, entry.description, entry.notes, ...entry.input_types.map(type => types[type])].join(" ")).includes(search);
+      return !search || fold([entry.name, ...entry.aliases, entry.description, entry.notes, ...entry.input_types.map(type => toolTypes[type])].join(" ")).includes(search);
     }).sort((a, b) => {
       const aUsage = usage.get(a.id), bUsage = usage.get(b.id);
       const criteria = filters.sort === "cost" ? (a.cost ? costOrder[a.cost] : 3) - (b.cost ? costOrder[b.cost] : 3)
@@ -234,7 +234,7 @@
       <label class="toolbar-field">Ordenar por<select bind:value={filters.sort} onchange={remember}><option value="name">Nombre</option><option value="cost">Coste</option><option value="usage">Uso</option></select></label>
       <label class="toolbar-field">Integración<select bind:value={filters.integration} onchange={remember}><option value="all">Todas</option>{#each Object.entries(integrations) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
       <label class="toolbar-field">Desde España<select bind:value={filters.spain} onchange={remember}><option value="all">Todas</option><option value="true">Sí</option><option value="false">No</option><option value="unknown">-</option></select></label>
-      <label class="toolbar-field">Categoría<select bind:value={filters.input} onchange={remember}><option value="all">Todas</option>{#each Object.entries(types) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
+      <label class="toolbar-field">Categoría<select bind:value={filters.input} onchange={remember}><option value="all">Todas</option>{#each Object.entries(toolTypes) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select></label>
     </div>
     <div class="catalog-actions">
       <div class="catalog-toggles">
@@ -298,7 +298,7 @@
     {#if detail.template}<button onclick={openConsent}>Preparar apertura con dato</button>{/if}
     {#if detail.integration === "internal"}
       <p class="small">Adaptador: {detail.adapter_id}. Para revisar disponibilidad y autorización, usa Investigar.</p>
-      {#each detail.input_types as type (type)}<a class="query" href={withParam("#/investigar", "type", type)}>Investigar: {types[type]}</a>{" "}{/each}
+      {#each detail.input_types.filter((type): type is InputType => type !== "utility") as type (type)}<a class="query" href={withParam("#/investigar", "type", type)}>Investigar: {types[type]}</a>{" "}{/each}
     {/if}
     <dl class="facts">
       <div><dt>Acceso geográfico</dt><dd>{detail.geography ? geographies[detail.geography] : "-"}</dd></div>

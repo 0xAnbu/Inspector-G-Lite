@@ -77,3 +77,39 @@ def test_graph_exposes_an_accessible_support_link(evidence_browser):
     page.get_by_role("button", name="Observado en", exact=False).click()
     page.get_by_role("link", name="Referencia de prueba", exact=True).click()
     expect(page.get_by_role("dialog", name="Referencia de prueba").locator("p.description")).to_have_text("Referencia de prueba")
+
+
+def test_card_validates_manually_and_discards_without_opening_detail(evidence_browser):
+    from playwright.sync_api import expect
+
+    page = evidence_browser
+    dialog = page.get_by_role("dialog", name="Añadir evidencia")
+    for url, text in (("https://example.test/a", "Tarjeta para validar"), ("https://example.test/b", "Tarjeta para descartar")):
+        dialog.get_by_label("URL de la fuente").fill(url)
+        dialog.get_by_label("Descripción", exact=True).fill(text)
+        dialog.get_by_role("button", name="Guardar y añadir otra").click()
+        expect(dialog.get_by_label("URL de la fuente")).to_have_value("")
+    page.keyboard.press("Escape")
+    expect(dialog).not_to_be_visible()
+
+    page.get_by_role("button", name="Validar Tarjeta para validar", exact=True).click()
+    validated = page.locator("article.card", has_text="Tarjeta para validar")
+    expect(validated.locator(".badge")).to_have_text("Validada")
+    expect(validated).to_contain_text("Manual")
+    expect(validated.get_by_role("button", name="Validar Tarjeta para validar", exact=True)).to_have_count(0)
+    validated.get_by_role("button", name="Desvalidar Tarjeta para validar").click()
+    expect(validated.locator(".badge")).to_have_text("Pendiente")
+    expect(validated.get_by_role("button", name="Validar Tarjeta para validar", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Descartar Tarjeta para descartar").click()
+    # Discarded evidence leaves the default (active) list.
+    expect(page.locator("article.card", has_text="Tarjeta para descartar")).to_have_count(0)
+    page.get_by_label("Estado de evidencia").select_option("discarded")
+    page.get_by_role("button", name="Restaurar Tarjeta para descartar").click()
+    expect(page.locator("article.card", has_text="Tarjeta para descartar")).to_have_count(0)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    # The whole card opens the detail, including the blank part of the button row.
+    page.get_by_label("Estado de evidencia").select_option("active")
+    card = page.locator("article.card", has_text="Tarjeta para validar")
+    box, button = card.locator(".card-actions").bounding_box(), card.get_by_role("button").last.bounding_box()
+    page.mouse.click(button["x"] + button["width"] + 30, box["y"] + box["height"] / 2)
+    expect(page.get_by_role("dialog", name="Tarjeta para validar")).to_be_visible()

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { adapters, costs, geographies, integrations, statuses, types, type InputType, type ToolFields } from "./knowledge";
+  import { adapters, costs, geographies, integrations, statuses, toolTypes, types, type InputType, type ToolFields } from "./knowledge";
 
   let { initial, busy, bulk = false, changesOnly = false, onsave }: {
     initial: ToolFields; busy: boolean; bulk?: boolean; changesOnly?: boolean;
@@ -65,10 +65,10 @@
       <details class="multi" bind:this={categoryMenu} class:disabled={busy || (bulk && !selected.includes("input_types"))}>
         <summary aria-label="Categoría">
           <span class="multi-label">Categoría</span>
-          <span class="multi-value">{draft.input_types.length ? draft.input_types.map(id => types[id]).join(", ") : "Selecciona una o varias"}</span>
+          <span class="multi-value">{draft.input_types.length ? draft.input_types.map(id => toolTypes[id]).join(", ") : "Selecciona una o varias"}</span>
         </summary>
         <div class="multi-menu" role="group" aria-label="Categorías">
-          {#each Object.entries(types) as [id, label] (id)}
+          {#each Object.entries(toolTypes) as [id, label] (id)}
             <label class="choice"><input type="checkbox" value={id} bind:group={draft.input_types} disabled={busy || (bulk && !selected.includes("input_types"))} /> {label}</label>
           {/each}
         </div>

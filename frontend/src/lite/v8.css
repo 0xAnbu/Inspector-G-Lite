@@ -76,7 +76,11 @@ dialog {
   padding: 0;
 }
 dialog::before, dialog::after { content: ""; position: absolute; pointer-events: none; clip-path: var(--cut); z-index: -1; }
-dialog::before { inset: 0; background: linear-gradient(135deg, #7fa3b8 0%, #42546b 22%, #42546b 74%, #48e9f2aa 100%); }
+dialog::before { inset: 0; z-index: 1; background: linear-gradient(135deg, var(--pink) 0%, #7fa3b8 14%, #42546b 40%, #42546b 70%, var(--b) 100%);
+  /* Stroke only: outer cut outline minus the same outline inset by 2px (even-odd), so the semi-transparent fill stays visible. */
+  clip-path: polygon(evenodd, 0 12px, 12px 0, calc(100% - 19px) 0, 100% 19px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 12px,
+    2px 12.8px, 2px calc(100% - 2px), calc(100% - 10.8px) calc(100% - 2px), calc(100% - 2px) calc(100% - 10.8px), calc(100% - 2px) 19.8px,
+    calc(100% - 19.8px) 2px, 12.8px 2px, 2px 12.8px); }
 dialog::after { inset: 1px; background: linear-gradient(145deg, rgb(23 34 49 / 72%), rgb(16 22 32 / 64%)); backdrop-filter: blur(8px); }
 dialog::backdrop { background: transparent; }
 dialog .modalhead { background: linear-gradient(100deg, rgb(28 42 61 / 55%), rgb(17 25 37 / 10%)); box-shadow: inset 0 3px var(--b); border-bottom: 1px solid #40516a; padding: 20px 24px; clip-path: polygon(0 12px, 12px 0, calc(100% - 19px) 0, 100% 19px, 100% 100%, 0 100%); }
@@ -105,3 +109,17 @@ dialog .modalbody { padding: 22px 24px 24px; max-height: calc(100dvh - 9rem); ov
 .lite-top .ig-select { width: clamp(150px, 23vw, 350px); flex: 0 0 auto; }
 .lite-top > .ig-select { width: 132px; }
 .lite-top .ig-select-trigger { min-height: 36px; height: 36px; padding-top: 7px; padding-bottom: 7px; font-size: 12px; }
+
+/* Progress bars of the reference (.progress): 9 px segmented track, yellow segments for the value. Native
+ * <progress> keeps its semantics; without a real percentage it stays indeterminate and the segments sweep. */
+progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 9px; border: 0; border-radius: 0; margin: 10px 0;
+  background: repeating-linear-gradient(90deg, #344459 0 8px, #101620 8px 11px); color: var(--a); accent-color: var(--a); }
+progress::-webkit-progress-bar { background: repeating-linear-gradient(90deg, #344459 0 8px, #101620 8px 11px); border-radius: 0; }
+progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, var(--a) 0 8px, #101620 8px 11px); transition: width .5s; }
+progress::-moz-progress-bar { background: repeating-linear-gradient(90deg, var(--a) 0 8px, #101620 8px 11px); }
+progress:indeterminate { background: repeating-linear-gradient(90deg, var(--a) 0 8px, #101620 8px 11px) no-repeat, repeating-linear-gradient(90deg, #344459 0 8px, #101620 8px 11px);
+  background-size: 33% 100%, 100% 100%; animation: ig-progress-sweep 1.4s linear infinite; }
+progress:indeterminate::-webkit-progress-bar { background: transparent; }
+progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes ig-progress-sweep { from { background-position: -50% 0, 0 0; } to { background-position: 150% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { progress:indeterminate { animation: none; background-position: 0 0, 0 0; } }

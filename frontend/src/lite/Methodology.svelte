@@ -250,5 +250,5 @@
   .step-header label { margin-left: auto; }
   .text-block { white-space: pre-wrap; overflow-wrap: anywhere; max-width: none; }
   .progress { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-  progress { accent-color: var(--a); }
+  .progress progress { width: 12rem; margin: 0; }
 </style>
