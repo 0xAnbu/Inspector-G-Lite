@@ -1,0 +1,233 @@
+from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, distribution
+import json
+from pathlib import Path
+import re
+from threading import Event
+
+from .install_tools import EXIF_VERSION, PHONEINFOGA_VERSION, PYPI, executable, venv
+from .sandbox import PYTHON, Result, Sandbox
+
+PHONE_VERSION = '9.0.45'
+# Go reserves virtual address space for heap indexes; writable data has a separate hard limit.
+GO_ADDRESS_SPACE = 2 * 1024 * 1024 * 1024
+EXIF_FIELDS = frozenset(('File:FileType', 'File:MIMEType', 'File:ImageWidth', 'File:ImageHeight',
+                         'EXIF:Orientation', 'EXIF:ImageWidth', 'EXIF:ImageHeight', 'EXIF:ExifImageWidth',
+                         'EXIF:ExifImageHeight', 'EXIF:DateTimeOriginal', 'EXIF:CreateDate',
+                         'ExifIFD:DateTimeOriginal', 'ExifIFD:CreateDate', 'PNG:ImageWidth', 'PNG:ImageHeight',
+                         'PDF:PDFVersion', 'PDF:PageCount', 'QuickTime:ImageWidth', 'QuickTime:ImageHeight'))
+PHONE_WORKER = '''
+import json, sys
+sys.path.insert(0, '/ig-deps')
+import phonenumbers as p
+from phonenumbers import timezone
+from phonenumbers.phonenumberutil import PhoneNumberType
+raw, region = sys.argv[1:3]
+try:
+    n = p.parse(raw, region or None)
+except p.NumberParseException:
+    print('{"status":"invalid"}')
+else:
+    if not p.is_valid_number(n):
+        print(json.dumps({"status":"invalid", "possible":p.is_possible_number(n)}))
+    else:
+        print(json.dumps({"status":"valid", "e164":p.format_number(n,p.PhoneNumberFormat.E164),
+              "country":p.region_code_for_number(n), "country_code":n.country_code,
+              "line_type":PhoneNumberType.to_string(p.number_type(n)), "time_zones":timezone.time_zones_for_number(n)}))
+'''
+
+
+@dataclass(frozen=True)
+class Engine:
+    id: str
+    name: str
+    kinds: tuple[str, ...]
+    pin: str
+    reason: str | None = None
+    network: bool = False
+
+
+ENGINES = {engine.id: engine for engine in (
+    Engine('sherlock', 'Sherlock', ('alias',), PYPI['sherlock'][1], network=True),
+    Engine('maigret', 'Maigret', ('alias',), PYPI['maigret'][1], network=True),
+    Engine('spiderfoot', 'SpiderFoot', ('domain', 'ip'), '4.0.0', network=True),
+    Engine('exiftool', 'ExifTool', ('file', 'image'), EXIF_VERSION),
+    Engine('phonenumbers', 'Phonenumbers', ('phone',), PHONE_VERSION),
+    Engine('holehe', 'Holehe', ('email',), '1.61', 'No se ha acreditado una interfaz autorizada compatible.'),
+    Engine('ghunt', 'GHunt', ('email',), '2.3.4', 'No se ha acreditado una interfaz autorizada compatible.'),
+    Engine('h8mail', 'h8mail', ('email',), '2.5.6', 'No hay proveedor autorizado que garantice un indicador sin secretos.'),
+    Engine('phoneinfoga', 'PhoneInfoga', ('phone',), PHONEINFOGA_VERSION),
+    Engine('ignorant', 'Ignorant', ('phone',), '1.2', 'No se ha acreditado una interfaz autorizada compatible.'),
+    Engine('maltego', 'Maltego', ('domain', 'ip'), '4.14.1', 'Faltan una interfaz oficial de ejecución y su licencia.'),
+)}
+
+
+def _package() -> tuple[str | None, Path | None]:
+    try:
+        pkg = distribution('phonenumbers')
+    except PackageNotFoundError:
+        return None, None
+    path = Path(pkg.locate_file('phonenumbers')).resolve()
+    return pkg.version, path if path.is_dir() else None
+
+
+SPIDERFOOT_SHARE = Path('/usr/share/spiderfoot')
+# Passive SpiderFoot module: DNS resolution only. Other modules (active scans, keyed APIs) are not offered.
+SPIDERFOOT_MODULES = ('sfp_dnsresolve',)
+DEFAULT_SITES = ('GitHub', 'GitLab', 'Reddit')
+SITE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}')
+PROFILE_LINE = re.compile(r'^\[\+\] ([^:\n]{1,80}): (https?://\S{1,300})$', re.M)
+PYTHON_SPACE = 4 * 1024 * 1024 * 1024
+
+
+def sites(context: str | None) -> list[str]:
+    names = [name.strip() for name in (context or '').split(',') if name.strip()] or list(DEFAULT_SITES)
+    if len(names) > 20 or not all(SITE.fullmatch(name) for name in names):
+        raise ValueError('Lista de plataformas no válida (máximo 20 nombres oficiales).')
+    return names
+
+
+def _binary(engine: str) -> tuple[Path, dict[Path, str]]:
+    if engine in PYPI:
+        root = venv(engine).resolve(strict=True)
+        return root / 'bin' / engine, {root: str(root)}
+    if engine == 'spiderfoot':
+        if not SPIDERFOOT_SHARE.is_dir():
+            raise FileNotFoundError('spiderfoot')
+        return Path('/usr/bin/spiderfoot'), {SPIDERFOOT_SHARE: str(SPIDERFOOT_SHARE)}
+    if engine == 'exiftool':
+        path = executable(engine).resolve(strict=True)
+        return Path('/ig/exiftool'), {path: '/ig/exiftool', path.parent / 'lib': '/ig/lib'}
+    path = executable(engine).resolve(strict=True)
+    return Path('/ig/phoneinfoga'), {path: '/ig/phoneinfoga'}
+
+
+def _version(engine: Engine, sandbox: Sandbox) -> tuple[str | None, str | None]:
+    if engine.id == 'phonenumbers':
+        version, path = _package()
+        if version != engine.pin or path is None or sandbox.error:
+            return version, sandbox.error or 'Instala la versión fijada de Phonenumbers.'
+        result = sandbox.run([str(PYTHON), '-I', '-c',
+                              'import sys; sys.path.insert(0,"/ig-deps"); import phonenumbers as p; print(p.__version__)'],
+                             binds={path: '/ig-deps/phonenumbers'}, timeout=4, maximum=8192)
+        if result.state == 'exited' and result.code == 0 and result.out.strip().decode('ascii') == version:
+            return version, None
+        return version, 'El motor no pudo cargar dentro del entorno aislado.'
+    try:
+        binary, binds = _binary(engine.id)
+    except (OSError, ValueError):
+        return None, 'Motor no instalado; ejecuta ./inspector-g repair.'
+    if sandbox.error:
+        return None, sandbox.error
+    flag = {'exiftool': '-ver', 'phoneinfoga': 'version', 'spiderfoot': '-V'}.get(engine.id, '--version')
+    limit = GO_ADDRESS_SPACE if engine.id == 'phoneinfoga' else PYTHON_SPACE if engine.network else 512 * 1024 * 1024
+    result = sandbox.run([str(binary), flag], binds=binds, timeout=20, maximum=8192, address_space=limit)
+    match = re.search(rb'(?<![\d.])(\d+\.\d+(?:\.\d+)?)(?![\d.])', result.out)
+    version = match[1].decode() if match and result.code == 0 else None
+    return version, (None if version == engine.pin else 'La versión instalada no coincide con la fijada o no inicia.')
+
+
+def inventory(sandbox: Sandbox) -> list[dict]:
+    rows = []
+    for engine in ENGINES.values():
+        try:
+            version, reason = (None, engine.reason) if engine.reason else _version(engine, sandbox)
+        except (OSError, UnicodeError):
+            version, reason = None, 'No se pudo verificar el motor en el entorno aislado.'
+        rows.append({'id': engine.id, 'name': engine.name, 'input_types': engine.kinds, 'pin': engine.pin,
+                     'version': version, 'available': reason is None, 'blocked': bool(engine.reason or sandbox.error),
+                     'reason': reason, 'network': engine.network, 'cost': 'free' if not engine.reason else None})
+    return rows
+
+
+def run(engine: str, sandbox: Sandbox, value: str, context: str | None, cancel: Event,
+        *, file: Path | None = None) -> Result:
+    if engine == 'phonenumbers':
+        version, path = _package()
+        if version != PHONE_VERSION or path is None:
+            raise FileNotFoundError('Phonenumbers')
+        return sandbox.run([str(PYTHON), '-I', '-c', PHONE_WORKER, value, context or ''],
+                           binds={path: '/ig-deps/phonenumbers'}, cancel=cancel)
+    binary, binds = _binary(engine)
+    if engine == 'exiftool' and file is not None:
+        binds[file] = '/work/input'
+        return sandbox.run([str(binary), '-j', '-G1', '-n', '/work/input'], binds=binds, cancel=cancel)
+    if engine == 'phoneinfoga':
+        if not value.startswith('+'):
+            raise ValueError('PhoneInfoga requiere formato internacional.')
+        return sandbox.run([str(binary), 'scan', '--number', value, '--disable', 'googlesearch',
+                            '--disable', 'googlecse', '--disable', 'numverify', '--disable', 'ovh'],
+                           binds=binds, cancel=cancel, address_space=GO_ADDRESS_SPACE)
+    if engine == 'sherlock':
+        args = ['--print-all', '--no-txt', '--timeout', '15']
+        for name in sites(context):
+            args += ['--site', name]
+        return sandbox.run([str(binary), *args, '--', value], binds=binds, cancel=cancel, network=True,
+                           timeout=180, address_space=PYTHON_SPACE)
+    if engine == 'maigret':
+        args = ['--no-progressbar', '--no-color', '--no-recursion', '--timeout', '15']
+        for name in sites(context):
+            args += ['--site', name]
+        return sandbox.run([str(binary), *args, value], binds=binds, cancel=cancel, network=True,
+                           timeout=180, address_space=PYTHON_SPACE)
+    if engine == 'spiderfoot':
+        return sandbox.run([str(binary), '-s', value, '-m', ','.join(SPIDERFOOT_MODULES), '-o', 'json', '-q'],
+                           binds=binds, cancel=cancel, network=True, timeout=300, address_space=PYTHON_SPACE)
+    raise ValueError('Motor no permitido.')
+
+
+def profiles(result: Result) -> tuple[list[dict], bool]:
+    """Public profile references only; extended data printed by the engine is not kept."""
+    text = result.out.decode('utf-8', 'replace').replace('\r', '\n')
+    found = [{'site': site.strip(), 'url': url} for site, url in PROFILE_LINE.findall(text)]
+    negative = not found and result.code == 0 and ('Search completed' in text or 'returned 0 accounts' in text
+                                                   or '[-]' in text)
+    return found, negative
+
+
+def dns(result: Result, target: str) -> tuple[list[dict], bool]:
+    try:
+        events = json.loads(result.out or b'[]')
+    except (ValueError, RecursionError):
+        return [], False
+    if not isinstance(events, list):
+        return [], False
+    kept = sorted({(e['type'], e['data']) for e in events if isinstance(e, dict) and e.get('module') in SPIDERFOOT_MODULES
+                   and e.get('type') in ('IP Address', 'IPv6 Address', 'Internet Name', 'Domain Name')
+                   and isinstance(e.get('data'), str) and len(e['data']) <= 253 and e['data'] != target})
+    return [{'type': kind, 'value': value} for kind, value in kept], result.code == 0 and not kept
+
+
+def fields(engine: str, result: Result) -> tuple[dict | None, bool]:
+    """Return allowlisted fields and whether output is a valid negative result."""
+    if engine == 'phoneinfoga':
+        text = result.out.decode('utf-8', 'replace')
+        if result.code == 1 and result.err.strip() in (b'given phone number is not valid', b'invalid country code'):
+            return None, True
+        if 'Results for local\n' not in text or '1 scanner(s) succeeded' not in text:
+            return None, False
+        block = text.split('Results for local\n', 1)[1].split('\n\n', 1)[0]
+        kept = {key: value for line in block.splitlines() if ': ' in line
+                for key, value in [line.split(': ', 1)] if key in ('E164', 'International', 'Country')}
+        e164 = kept.get('E164', '')
+        if not re.fullmatch(r'\+\d{5,15}', e164) or any(len(value) > 80 for value in kept.values()):
+            return None, False
+        return {'e164': e164, **{key.lower(): value for key, value in kept.items() if key != 'E164'}}, False
+    try:
+        raw = json.loads(result.out)
+    except (UnicodeError, ValueError, RecursionError):
+        return None, False
+    if engine == 'phonenumbers' and isinstance(raw, dict):
+        if raw.get('status') == 'invalid':
+            return None, True
+        if not isinstance(raw.get('e164'), str) or not re.fullmatch(r'\+\d{5,15}', raw['e164']):
+            return None, False
+        return {key: raw[key] for key in ('e164', 'country', 'country_code', 'line_type', 'time_zones') if key in raw}, False
+    if engine == 'exiftool' and isinstance(raw, list) and raw and isinstance(raw[0], dict):
+        row = raw[0]
+        if any(key.split(':')[-1] == 'Error' for key in row):
+            return None, False
+        kept = {key: value for key, value in row.items() if key in EXIF_FIELDS and
+                (isinstance(value, (int, float)) or isinstance(value, str) and len(value) <= 100)}
+        return kept or None, not kept
+    return None, False

@@ -1,0 +1,4 @@
+fastapi==0.165.0
+uvicorn==0.55.0
+phonenumbers==9.0.45
+python-multipart==0.0.34

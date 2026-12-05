@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!requirements.txt
+!frontend/
+!frontend/package*.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/
+!frontend/src/**
+!inspector_g/
+!inspector_g/__init__.py
+!inspector_g/lite/
+!inspector_g/lite/**
+**/__pycache__/

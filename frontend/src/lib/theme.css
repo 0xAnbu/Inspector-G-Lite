@@ -1,0 +1,1145 @@
+/* Inspector-G design system — Night City V8 (docs/v8/reference/Inspector-G-Cyberpunk-V8.html).
+ *
+ * The only place with literal colours (tests/api/test_v8_guards.py). Tokens first: the V8 set of §8.1,
+ * then the names the components already use, as aliases of the V8 tokens, so every screen shares one
+ * palette. Then base elements and the shared families: buttons, fields, tables, panels (.box, .stat,
+ * .card, .paper), badges, dialogs, tooltips, notices and states. Class names follow the reference
+ * (.box, .eyebrow, .sectionhead, .fieldrow, .badge.ok…) so a screen can be ported rule by rule.
+ * Contrast of every pair is measured by tests/api/test_theme_contrast.py.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* V8 tokens (§8.1), literal. */
+  --bg: #090b12;
+  --panel: #10141e;
+  --panel2: #171e2b;
+  --line: #303d50;
+  --text: #e9eef8;
+  --muted: #a2b0c5;
+  --a: #e8ff48;
+  --b: #48e9f2;
+  --pink: #ff4e98;
+  --ok: #70e8a4;
+  --warn: #ffd078;
+  --bad: #ff709b;
+  --control: #0c111b;
+  --edge: #42546b;
+  --soft: #141c29;
+  --radius: 3px;
+  --control-h: 42px;
+
+  /* V8 derived values. --edge-strong: control boundaries need 3:1 (WCAG 1.4.11) and --edge reaches
+   * 2.4:1, so controls use this lighter edge; --edge stays for decorative lines (HANDOFF §7). */
+  --edge-strong: #5a7090;
+  --label: #c1cde0;
+  --primary-ink: #15190c;
+  --primary-shade: #8b9b26;
+  --primary-hover: #f1ff8a;
+  --b-hover: #8ff3f8;
+  --bad-surface: #2a1220;
+  --grid-line: rgb(72 233 242 / 2%);
+  --glow: rgb(32 32 56);
+  --frame: linear-gradient(135deg, #657b80 0%, #303b40 22%, #303b40 76%, #43e4ff88 100%);
+  --frame-fill: linear-gradient(145deg, #151c20, #101417 65%);
+  --cut: polygon(0 10px, 10px 0, calc(100% - 20px) 0, 100% 20px, 100% calc(100% - 10px),
+    calc(100% - 10px) 100%, 0 100%);
+  --cut-button: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  --side-bg: linear-gradient(170deg, #131a28 0%, #0b1019 52%, #0b0e16 100%);
+  --side-edge: inset -3px 0 0 rgb(72 233 242 / 3.5%);
+  --header-bg: #101620;
+  --header-edge: inset 0 2px 0 rgb(72 233 242 / 16%);
+  --nav-active: linear-gradient(90deg, rgb(232 255 72 / 11.4%), rgb(232 255 72 / 2%));
+  --a-tint: rgb(232 255 72 / 6%);
+  --a-line: rgb(232 255 72 / 25%);
+  --a-line-strong: rgb(232 255 72 / 40%);
+  --b-tint: rgb(72 233 242 / 5%);
+
+  /* Names the components use, mapped onto V8. */
+  --surface: var(--bg);
+  --surface-raised: var(--panel);
+  --surface-sunken: var(--control);
+  --surface-hover: var(--panel2);
+  --fg: var(--text);
+  --border: var(--line);
+  --border-control: var(--edge-strong);
+  --accent: var(--b);
+  --accent-hover: var(--b-hover);
+  --accent-ink: var(--primary-ink);
+  --danger: var(--bad);
+  --danger-surface: var(--bad-surface);
+  --warning: var(--warn);
+  --focus: var(--a);
+
+  /* Spacing: one 4 px-based scale. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 2.5rem;
+  --space-8: 3rem;
+
+  /* Typography: system fonts only (no external requests); monospace for IDs, metrics and labels. */
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-base: 0.875rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --leading-tight: 1.2;
+  --leading: 1.55;
+  --weight-normal: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+  --tracking-wide: 0.03em;
+
+  /* Radius, elevation, motion. */
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-pill: 2px;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-2: 0 18px 48px rgb(0 0 0 / 55%);
+  --dur-fast: 100ms;
+  --dur: 150ms;
+  --ease: cubic-bezier(0.2, 0, 0.2, 1);
+  --measure: 62rem;
+
+  background: var(--bg);
+  color: var(--text);
+  /* The root keeps 16px so every rem in the components means what it meant; body text is 14px. */
+  font: 1rem / var(--leading) var(--font-sans);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background:
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(at 86% 0%, var(--glow) 0%, transparent 55%) fixed,
+    var(--bg);
+  font-size: 14px;
+  margin: 0;
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+
+[hidden]:not([hidden="until-found"]) {
+  display: none !important;
+}
+
+/* ---------- Typography ---------- */
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: var(--leading-tight);
+  margin: var(--space-5) 0 var(--space-2);
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.75rem, 3vw, 2.625rem);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  margin: 0;
+  text-transform: uppercase;
+}
+h2 {
+  font-size: var(--text-lg);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  margin-top: 0;
+}
+h3 {
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+}
+h4 {
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+}
+p,
+li,
+dd {
+  max-width: var(--measure);
+}
+p {
+  margin: var(--space-2) 0;
+}
+small,
+.small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+code,
+pre,
+kbd,
+.mono {
+  font-family: var(--font-mono);
+}
+code,
+pre,
+kbd {
+  font-size: var(--text-sm);
+}
+dt {
+  font-weight: var(--weight-bold);
+  margin-top: var(--space-1);
+}
+dd {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+pre {
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-height: 16rem;
+  overflow: auto;
+  padding: var(--space-3);
+  white-space: pre-wrap;
+}
+
+a {
+  color: var(--b);
+  text-underline-offset: 0.18em;
+}
+a:hover {
+  color: var(--b-hover);
+}
+
+/* Section label above a title or a block: «01 / ADQUISICIÓN». */
+.eyebrow {
+  color: var(--b);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+/* ---------- Focus ---------- */
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+dialog:focus-visible,
+[tabindex="-1"]:focus-visible {
+  outline-offset: 0.4rem;
+}
+
+/* ---------- Buttons ----------
+ * primary    yellow, cut corners, pressed edge: the main action of a view
+ * secondary  (default <button>, .ghost) cyan text on a framed box
+ * query      underlined text: a consultation, not an action with side effects
+ * danger     dashed red frame
+ * disabled   dashed frame, muted text
+ * The levels differ by shape and weight as well as colour.
+ */
+
+button,
+input,
+select,
+textarea {
+  background: var(--control);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+}
+button,
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  min-height: var(--control-h);
+  padding: 10px 12px;
+}
+button {
+  background: transparent;
+  color: var(--b);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  padding: 10px 14px;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+button:not(:disabled):not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+button:not(:disabled):not([aria-disabled="true"]):hover {
+  background: rgb(72 233 242 / 6%);
+  border-color: var(--b);
+}
+
+button.primary,
+a.primary,
+a.button {
+  background: var(--a);
+  border: 1px solid var(--a);
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 var(--primary-shade);
+  clip-path: var(--cut-button);
+  color: var(--primary-ink);
+  display: inline-block;
+  font-weight: 800;
+  min-height: var(--control-h);
+  padding: 10px 14px;
+  text-decoration: none;
+}
+button.primary:not(:disabled):hover,
+a.primary:hover,
+a.button:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-ink);
+}
+/* clip-path would cut the focus ring off: the focused button shows its whole outline. */
+button.primary:focus-visible,
+a.primary:focus-visible,
+a.button:focus-visible {
+  clip-path: none;
+}
+
+button.secondary,
+a.secondary,
+button.ghost,
+a.ghost {
+  background: transparent;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  color: var(--b);
+  display: inline-block;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+button.query,
+a.query {
+  background: none;
+  border: 0;
+  color: var(--b);
+  min-height: 0;
+  padding: 0.15rem 0.1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+button.query:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+button.danger,
+a.danger {
+  background: transparent;
+  border: 1px dashed var(--bad);
+  border-radius: var(--radius);
+  color: var(--bad);
+  font-weight: var(--weight-medium);
+}
+button.danger:not(:disabled):hover {
+  background: var(--bad-surface);
+  border-color: var(--bad);
+}
+
+button:disabled,
+button[aria-disabled="true"],
+input:disabled,
+select:disabled,
+textarea:disabled,
+a[aria-disabled="true"] {
+  background: var(--control);
+  border-style: dashed;
+  border-color: var(--border-control);
+  box-shadow: none;
+  clip-path: none;
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+a[aria-disabled="true"] {
+  text-decoration: none;
+}
+
+/* ---------- Fields ---------- */
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 13%);
+  color: var(--text);
+  font-size: 14px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--a);
+  block-size: 1.05rem;
+  inline-size: 1.05rem;
+}
+input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: var(--b);
+}
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  background: var(--bad-surface);
+  border: 1px solid var(--bad);
+}
+
+/* A label wraps its control, or sits above it: label text in the V8 label style. */
+.field {
+  color: var(--label);
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  font-weight: 650;
+  gap: 5px;
+  min-width: 0;
+}
+.field > label,
+label.field > span,
+label.field-label {
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 650;
+}
+/* Horizontal form: fields and their action share one baseline and one height (§8.2). */
+.fieldrow {
+  align-items: end;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.4fr);
+}
+.fieldrow > button,
+.fieldrow > .actions {
+  margin: 0;
+}
+.grid {
+  display: grid;
+  gap: var(--space-3) var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  margin-top: var(--space-2);
+}
+.wide,
+.grid > .wide {
+  grid-column: 1 / -1;
+}
+label.inline {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+.help,
+.hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+.field-error {
+  color: var(--bad);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+label:has(+ :is(input, select, textarea)[required]) {
+  display: block;
+}
+label:has(+ :is(input, select, textarea)[required])::after,
+label:has(> :is(input, select, textarea)[required]) > span:first-child:not(:has(.required))::after {
+  color: var(--bad);
+  content: " *";
+  font-weight: var(--weight-bold);
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0 0 var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+}
+fieldset > label,
+form > label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  position: relative;
+}
+fieldset > label:has(> input:is([type="checkbox"], [type="radio"])),
+form > label:has(> input:is([type="checkbox"], [type="radio"])) {
+  align-items: center;
+  flex-direction: row;
+  gap: var(--space-2);
+}
+
+/* Links that switch between views of one page (Personas/Empresas, sub-sections, report index). */
+.tab-links {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.tab-links a {
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 650;
+  padding: var(--space-2) var(--space-1);
+  text-decoration: none;
+}
+.tab-links a:hover {
+  color: var(--text);
+}
+.tab-links a[aria-current="page"] {
+  border-bottom-color: var(--a);
+  color: var(--a);
+}
+legend {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  padding-inline: var(--space-1);
+}
+details > summary {
+  color: var(--b);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+details > summary:hover {
+  color: var(--b-hover);
+}
+
+/* ---------- Layout helpers ---------- */
+
+.actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+}
+form > .field,
+form > details,
+form > .grid,
+form > fieldset,
+form > .help,
+form > .field-error,
+form > .actions,
+form > h4 {
+  grid-column: 1 / -1;
+}
+form > h4 {
+  margin-top: 0;
+}
+.inline-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+}
+.inline-form > label {
+  display: flex;
+  flex-direction: column;
+}
+.inline-form > .help,
+.inline-form > p {
+  flex-basis: 100%;
+}
+form.grid > label:has(textarea) {
+  grid-column: 1 / -1;
+  align-items: end;
+}
+
+/* Page title row: eyebrow, h1, description and the page's main action on the right. */
+.title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  justify-content: space-between;
+  margin: 0 0 24px;
+}
+.title > div:first-child {
+  border-left: 2px solid var(--b);
+  min-width: 0;
+  padding-left: 14px;
+}
+.title p {
+  color: var(--muted);
+  margin: 7px 0 0;
+}
+.sectionhead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 0 0 15px;
+}
+.sectionhead h2 {
+  border-left: 3px solid var(--pink);
+  margin: 0;
+  padding-left: 10px;
+}
+.divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 16px 0;
+}
+/* The reference's «.hint»: an informative callout with a cyan edge (.hint is already help text). */
+.callout {
+  background: rgb(72 233 242 / 3%);
+  border: 1px solid rgb(72 233 242 / 16%);
+  border-left: 3px solid var(--b);
+  color: var(--label);
+  font-size: 12px;
+  margin: var(--space-3) 0;
+  padding: 10px 13px;
+}
+.stats {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  margin: 0 0 22px;
+}
+.cards {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+}
+
+/* ---------- Tables ---------- */
+
+table {
+  border-collapse: collapse;
+  font-size: var(--text-md);
+  width: 100%;
+}
+caption {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  padding-block: var(--space-1);
+  text-align: left;
+}
+th,
+td {
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-2);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+thead th {
+  background: var(--panel2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  position: sticky;
+  text-transform: uppercase;
+  top: 0;
+  z-index: 1;
+}
+tbody th {
+  font-weight: var(--weight-medium);
+}
+.table-wrap {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-height: 32rem;
+  overflow: auto;
+}
+
+/* ---------- Panels ----------
+ * Angular frame of the reference: a gradient edge (::before) under an inset fill (::after), both cut
+ * by the same polygon. The element itself stays transparent so its content is never clipped.
+ */
+
+.box,
+.stat,
+.card,
+.paper {
+  isolation: isolate;
+  position: relative;
+}
+.box::before,
+.stat::before,
+.card::before,
+.paper::before {
+  background: var(--frame);
+  clip-path: var(--cut);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.box::after,
+.stat::after,
+.card::after,
+.paper::after {
+  background: var(--frame-fill);
+  clip-path: var(--cut);
+  content: "";
+  inset: 1px;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.box {
+  margin: 0 0 20px;
+  padding: 21px 23px;
+}
+.card {
+  padding: 16px;
+}
+.stat {
+  color: inherit;
+  display: block;
+  min-height: 133px;
+  padding: 17px 18px;
+  text-decoration: none;
+}
+.stat .eyebrow {
+  color: var(--label);
+  letter-spacing: 0.1em;
+}
+.stat .num {
+  color: var(--a);
+  font-family: var(--font-mono);
+  font-size: 38px;
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  margin: 10px 0 7px;
+}
+.stat .small {
+  font-size: 11px;
+}
+a.stat:hover::before,
+a.card:hover::before,
+button.card:hover::before,
+.card[role="button"]:hover::before {
+  background: var(--a);
+}
+
+/* ---------- Badges ---------- */
+
+.badge {
+  align-items: center;
+  background: rgb(162 176 197 / 4%);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  gap: 5px;
+  letter-spacing: 0.015em;
+  min-height: 23px;
+  padding: 4px 7px;
+  white-space: nowrap;
+}
+.badge.ok {
+  background: rgb(112 232 164 / 4%);
+  border-color: rgb(112 232 164 / 40%);
+  color: var(--ok);
+}
+.badge.warn {
+  background: rgb(255 208 120 / 4%);
+  border-color: rgb(255 208 120 / 40%);
+  color: var(--warn);
+}
+.badge.bad {
+  background: rgb(255 112 155 / 4%);
+  border-color: rgb(255 112 155 / 40%);
+  color: var(--bad);
+}
+.badge.accent {
+  background: rgb(72 233 242 / 4%);
+  border-color: rgb(72 233 242 / 40%);
+  color: var(--b);
+}
+/* Pending work is dashed, settled work is solid: the difference survives a colour-blind reader. */
+.badge.pending {
+  border-color: var(--b);
+  border-style: dashed;
+  font-weight: var(--weight-bold);
+}
+.badge.inactive {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* ---------- Dialogs and side panels ---------- */
+
+dialog {
+  --modal-head: linear-gradient(100deg, #1c2a3d, #111925);
+  background: rgb(17 25 37 / 94%);
+  backdrop-filter: blur(4px);
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2), inset 0 2px 0 rgb(72 233 242 / 16%);
+  color: var(--text);
+  max-width: min(44rem, calc(100% - 1.5rem));
+  padding: var(--space-4) var(--space-5);
+}
+dialog::backdrop {
+  background: rgb(4 6 10 / 72%);
+  backdrop-filter: blur(4px);
+}
+dialog > form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+dialog h2 {
+  font-size: var(--text-lg);
+  margin: 0;
+}
+.side-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* ---------- Tooltips ----------
+ * Supplementary only: every [data-tip] keeps its text in the flow or in an aria-label, so nothing is
+ * reachable by mouse alone. Focusable triggers show the same hint as hover.
+ */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  background: var(--control);
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+  content: attr(data-tip);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  left: 0;
+  max-width: 22rem;
+  padding: 0.2rem 0.45rem;
+  position: absolute;
+  top: calc(100% + 0.2rem);
+  white-space: normal;
+  z-index: 20;
+}
+
+/* ---------- Notices, empty, loading and error states ---------- */
+
+.notice {
+  border-left: 3px solid var(--edge-strong);
+  color: var(--muted);
+  padding-left: var(--space-3);
+}
+[role="alert"] {
+  color: var(--bad);
+}
+.error-state,
+.loading,
+.empty {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  display: block;
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+}
+.empty {
+  border-style: dashed;
+}
+.error-state {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.loading::before {
+  animation: ig-spin 700ms linear infinite;
+  border: 2px solid var(--edge-strong);
+  border-radius: 50%;
+  border-top-color: var(--b);
+  content: "";
+  display: inline-block;
+  height: 0.8rem;
+  margin-right: var(--space-2);
+  vertical-align: -0.1rem;
+  width: 0.8rem;
+}
+@keyframes ig-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.sr-only {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* ---------- Reduced motion (WCAG 2.3.3) ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
+  .loading::before {
+    animation: none;
+  }
+}
+
+/* ---------- Retired rows ----------
+ * Hidden by default and one line each until opened: a long excerpt, a hash or the reason never pushes
+ * the active rows down. The state is text as well as colour.
+ */
+.retired-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+.retired-list > li {
+  max-width: none;
+}
+.retired-row {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.retired-row summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: var(--space-2);
+  min-height: 2.125rem;
+  padding-inline: var(--space-3);
+}
+.retired-row summary::before {
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  content: "";
+  flex: none;
+  height: 0.4em;
+  transform: rotate(-45deg);
+  width: 0.4em;
+}
+.retired-row[open] summary::before {
+  transform: rotate(45deg);
+}
+.retired-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.retired-status {
+  color: var(--warn);
+}
+summary .retired-status {
+  flex: none;
+}
+.retired-body {
+  padding: var(--space-2) var(--space-3);
+}
+
+/* ---------- Print (T19) ----------
+ * Printing a report is the only light surface of the application (§8.1 allows it for print). The document
+ * goes on paper without the shell, its navigation or its actions, and without a cut word, a cut URL or a
+ * cut table. The palette uses its own --print-* tokens so the screen tokens keep their measured contrast
+ * (tests/api/test_theme_contrast.py); no rule outside this block reads them.
+ */
+@media print {
+  :root {
+    color-scheme: light;
+    --print-paper: #ffffff;
+    --print-ink: #10141b;
+    --print-muted: #49525f;
+    --print-line: #b6bec9;
+    --print-soft: #f1f3f6;
+    --print-link: #0b4b66;
+    --print-mark: #6b5d00;
+  }
+  html,
+  body {
+    background: var(--print-paper);
+    color: var(--print-ink);
+  }
+  .shell,
+  .workspace {
+    display: block !important;
+    grid-template-columns: none !important;
+    min-height: 0;
+  }
+  /* The shell (sidebar and global header), the page header and every action stay on screen. */
+  .top,
+  nav.side,
+  .title,
+  .tab-links,
+  .actions,
+  .no-print,
+  .doc-index,
+  .toast,
+  dialog {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  a {
+    color: var(--print-link);
+    text-decoration: underline;
+  }
+  /* The angular frames are gradients: paper keeps a plain edge and a flat panel instead. */
+  .box::before,
+  .box::after,
+  .stat::before,
+  .stat::after,
+  .card::before,
+  .card::after,
+  .paper::before,
+  .paper::after {
+    display: none;
+  }
+  .box,
+  .card,
+  .stat {
+    background: none;
+    border: 1px solid var(--print-line);
+    box-shadow: none;
+    margin: 0 0 10px;
+    padding: 10px 12px;
+  }
+  .paper,
+  .report-document {
+    background: none;
+    border: 1px solid var(--print-line);
+    box-shadow: none;
+    max-width: none;
+    padding: 16px 18px;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--print-ink);
+  }
+  .small,
+  .muted,
+  .eyebrow,
+  .help,
+  .hint,
+  .notice,
+  /* The document sets its own tone for these on screen; on paper they keep their hierarchy darker. */
+  .report-document .doc-case,
+  .report-document .doc-section h3,
+  .report-document blockquote {
+    color: var(--print-muted) !important;
+  }
+  .badge,
+  .badge.ok,
+  .badge.warn,
+  .badge.bad,
+  .badge.accent,
+  .badge.pending {
+    background: none;
+    border-color: var(--print-line);
+    color: var(--print-ink);
+    white-space: normal;
+  }
+  .badge.accent {
+    border-color: var(--print-link);
+    color: var(--print-link);
+  }
+  .report-document .doc-block h2 .num {
+    color: var(--print-mark) !important;
+  }
+  pre,
+  code,
+  kbd {
+    background: var(--print-soft);
+    border-color: var(--print-line);
+    color: var(--print-ink);
+  }
+  table {
+    break-inside: auto;
+  }
+  thead th {
+    background: var(--print-soft);
+    color: var(--print-muted);
+    position: static;
+  }
+  th,
+  td {
+    border-color: var(--print-line);
+  }
+  /* A table is never cut: the wrapper stops clipping and its rows stay whole. */
+  .table-wrap {
+    border: 1px solid var(--print-line);
+    max-height: none;
+    overflow: visible;
+  }
+  tr,
+  li,
+  .doc-block,
+  .doc-section {
+    break-inside: avoid;
+  }
+  h2,
+  h3,
+  h4,
+  .doc-hero {
+    break-after: avoid;
+  }
+  img {
+    max-width: 100%;
+  }
+  /* No clipped text: a long word, a URL or a hash breaks instead of running off the sheet. */
+  body,
+  .paper,
+  .report-document,
+  .report-document * {
+    overflow-wrap: anywhere;
+  }
+  @page {
+    margin: 16mm;
+  }
+}

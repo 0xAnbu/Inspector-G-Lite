@@ -1,0 +1,71 @@
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from tests.lite.test_reports_browser import lite_origin as lite_origin, report_browser as report_browser
+
+pytestmark = pytest.mark.e2e
+
+
+def test_workspace_has_six_views_case_context_and_native_dialog(report_browser):
+    page, origin = report_browser
+    traffic = []
+    page.on('request', lambda request: traffic.append(request.url))
+    page.goto(origin)
+    nav = page.get_by_role('navigation', name='Menú principal')
+    assert [label.strip() for label in nav.get_by_role('link').all_text_contents()][2:] == [
+        'Investigar', 'Evidencias', 'Informes', 'Herramientas', 'Metodología', 'Configuración',
+    ]
+    add = page.get_by_role('button', name='Añadir caso')
+    add.click()
+    dialog = page.get_by_role('dialog', name='Nuevo expediente')
+    expect(dialog).to_be_visible()
+    assert dialog.evaluate("node => getComputedStyle(node).backgroundColor").startswith('rgba(')
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    expect(add).to_be_focused()
+    add.click()
+    dialog.get_by_label('Nombre', exact=True).fill('Expediente sintético')
+    dialog.get_by_role('button', name='Crear expediente').click()
+    expect(dialog).to_be_hidden()
+    selector = page.get_by_label('Expediente activo')
+    expect(selector.locator('option:checked')).to_have_text('Expediente sintético')
+    page.get_by_label('Ámbito', exact=True).select_option('companies')
+    nav.get_by_role('link', name='Evidencias', exact=True).click()
+    expect(page).to_have_url(re.compile(r'#/evidencias(?:\?|$)'))
+    nav.get_by_role('link', name='Informes', exact=True).click()
+    page.go_back()
+    expect(page).to_have_url(re.compile(r'#/evidencias(?:\?|$)'))
+    expect(page.get_by_label('Ámbito', exact=True)).to_have_value('companies')
+    expect(selector.locator('option:checked')).to_have_text('Expediente sintético')
+    for width, height in ((1280,720),(1366,768),(1920,1080),(2560,1440)):
+        page.set_viewport_size({'width':width,'height':height})
+        for name in ('Investigar','Evidencias','Informes','Herramientas','Metodología','Configuración'):
+            link = nav.get_by_role('link', name=name, exact=True)
+            link.click()
+            expect(link).to_have_attribute('aria-current','page')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width,height,name)
+        assert round(add.bounding_box()['height']) == 36
+    assert all(url.startswith(origin + '/') for url in traffic)
+
+
+def test_firefox_can_create_a_case(lite_origin):
+    """Regression: Firefox sends `Origin: null` under `Referrer-Policy: no-referrer`; creating a case failed with 403."""
+    from playwright.sync_api import Error, sync_playwright
+
+    origin = lite_origin
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.firefox.launch()
+        except Error:
+            pytest.skip('Firefox de Playwright no instalado')
+        page = browser.new_page()
+        page.goto(origin)
+        page.get_by_role('button', name='Añadir caso').click()
+        dialog = page.get_by_role('dialog', name='Nuevo expediente')
+        dialog.get_by_label('Nombre', exact=True).fill('Expediente Firefox')
+        dialog.get_by_role('button', name='Crear expediente').click()
+        expect(dialog).to_be_hidden()
+        expect(page.get_by_label('Expediente activo').locator('option:checked')).to_have_text('Expediente Firefox')
+        browser.close()

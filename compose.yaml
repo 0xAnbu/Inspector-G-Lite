@@ -1,0 +1,22 @@
+services:
+  inspector-g:
+    build:
+      context: .
+      args:
+        INSPECTOR_G_UID: ${INSPECTOR_G_UID:-1000}
+        INSPECTOR_G_GID: ${INSPECTOR_G_GID:-1000}
+    ports:
+      - '127.0.0.1:8765:8765'
+    volumes:
+      - ./catalog:/app/catalog
+      - research:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    init: true
+volumes:
+  research:

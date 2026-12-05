@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Install and launch the loopback-only application. No system package changes.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+NODE_VERSION="v26.14.0"
+# SHA-256 published at https://nodejs.org/dist/v26.14.0/SHASUMS256.txt, pinned here so that a
+# compromised mirror cannot serve both the tarball and the hash list.
+declare -A NODE_SHA256=(
+  [x64]=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
+  [arm64]=99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b
+)
+TOOLS="$ROOT/.tools"
+VENV="$ROOT/.venv"
+
+log() { printf '\033[1m[inspector-g]\033[0m %s\n' "$*"; }
+die() { printf '\033[31m[inspector-g] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+
+node_arch() {
+  case "$(uname -m)" in
+    x86_64) echo x64 ;;
+    aarch64 | arm64) echo arm64 ;;
+    *) die "arquitectura no soportada: $(uname -m)" ;;
+  esac
+}
+
+node_dir() { echo "$TOOLS/node-$NODE_VERSION-linux-$(node_arch)"; }
+
+install_python() {
+  command -v python3 >/dev/null || die "falta python3 (>= 3.12)"
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' || die "se necesita Python >= 3.12"
+  # A venv without pip (e.g. python3-venv missing and ensurepip failed) is rebuilt, never reused.
+  if [[ ! -x "$VENV/bin/pip" ]]; then
+    log "creando entorno Python en .venv"
+    rm -rf "$VENV"
+    python3 -m venv "$VENV" || { rm -rf "$VENV"; die "no se pudo crear el entorno; instala python3-venv"; }
+  fi
+  log "dependencias Python (versiones fijadas)"
+  "$VENV/bin/pip" install --quiet --disable-pip-version-check -r "$ROOT/requirements.txt"
+}
+
+install_node() {
+  local arch dir name tmp
+  arch="$(node_arch)"
+  dir="$(node_dir)"
+  if [[ -x "$dir/bin/node" ]]; then return; fi
+  name="$(basename "$dir").tar.xz"
+  tmp="$TOOLS/.download"
+  mkdir -p "$tmp"
+  log "descargando Node.js $NODE_VERSION desde nodejs.org"
+  curl -fsSL --retry 3 -C - -o "$tmp/$name" "https://nodejs.org/dist/$NODE_VERSION/$name"
+  echo "${NODE_SHA256[$arch]}  $tmp/$name" | sha256sum -c --quiet - \
+    || { rm -f "$tmp/$name"; die "el hash SHA-256 de $name no coincide; descarga eliminada"; }
+  # Extract aside and move at the end: an interrupted extraction never looks complete.
+  rm -rf "$tmp/extracted" && mkdir "$tmp/extracted"
+  tar -xJf "$tmp/$name" -C "$tmp/extracted"
+  mv "$tmp/extracted/$(basename "$dir")" "$dir"
+  rm -rf "$tmp"
+}
+
+install_frontend() {
+  local stamp="$ROOT/frontend/node_modules/.lock-sha256" want node_bin
+  node_bin="$(node_dir)/bin"
+  export PATH="$node_bin:$PATH"
+  want="$(sha256sum "$ROOT/frontend/package-lock.json" | cut -d' ' -f1)"
+  if [[ "$(cat "$stamp" 2>/dev/null)" != "$want" ]]; then
+    log "dependencias del frontend (npm ci)"
+    (cd "$ROOT/frontend" && npm ci --no-audit --no-fund --loglevel=error)
+    echo "$want" >"$stamp"
+  fi
+  log "compilando la SPA"
+  (cd "$ROOT/frontend" && npm run --silent build)
+}
+
+install_all() {
+  install_python
+  install_node
+  install_frontend
+  if ! (cd "$ROOT" && "$VENV/bin/python" -m inspector_g.lite.install_tools); then
+    log "algunos motores no están disponibles; consulte Herramientas locales o ejecute repair"
+  fi
+  log "instalación completa"
+}
+
+cd "$ROOT"
+case "${1:-start}" in
+  install) install_all ;;
+  start)
+    if [[ ! -x "$VENV/bin/python" || ! -f "$ROOT/frontend/dist/index.html" ]]; then install_all; fi
+    PYTHONPATH="$ROOT" exec "$VENV/bin/python" -P -m inspector_g.lite "${@:2}"
+    ;;
+  diagnose)
+    [[ -x "$VENV/bin/python" ]] || die "ejecuta ./inspector-g install"
+    PYTHONPATH="$ROOT" exec "$VENV/bin/python" -P -m inspector_g.lite diagnose "${@:2}"
+    ;;
+  repair)
+    install_python
+    PYTHONPATH="$ROOT" exec "$VENV/bin/python" -P -m inspector_g.lite.install_tools --repair "${@:2}"
+    ;;
+  test)
+    install_all
+    "$VENV/bin/pip" install --quiet --disable-pip-version-check -r "$ROOT/requirements-dev.txt"
+    "$VENV/bin/python" -m playwright install chromium
+    PATH="$(node_dir)/bin:$PATH" npm --prefix "$ROOT/frontend" run --silent check
+    exec "$VENV/bin/python" -m pytest "${@:2}"
+    ;;
+  *) die "uso: ./inspector-g [start|install|diagnose|repair|test]" ;;
+esac

@@ -1,0 +1,17 @@
+[project]
+name = "inspector-g"
+version = "1.0.0"
+requires-python = ">=3.12"
+
+[tool.setuptools.packages.find]
+include = ["inspector_g", "inspector_g.lite*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/lite"]
+pythonpath = ["."]
+markers = [
+    "network: motores de red reales con identificadores de prueba públicos",
+    "e2e: recorridos en navegador con Playwright",
+    "exiftool: runs the real ExifTool; skipped when it is not installed",
+    "maigret: runs the real Maigret installed from its pinned wheel; skipped when it cannot be downloaded",
+]

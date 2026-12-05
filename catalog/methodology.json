@@ -1,0 +1,1202 @@
+{
+  "schema_version": 1,
+  "guidance": {
+    "people": "Usa un identificador de caso por candidato. Conserva URL original, fecha de publicación si consta, fecha de consulta, dato mínimo observado y fuente de la que procede. Una referencia de autoría, un enlace recíproco o un programa institucional que relaciona cargo y fecha justifican seguir otra ruta. Guarda el salto como hipótesis hasta corroborarlo. Un número, un rostro parecido o un alias idéntico pueden corresponder a personas distintas.",
+    "companies": "**Objetivo:** [denominación exacta] · **Identificador y jurisdicción:** [NIF u otro] · **Periodo estudiado:** [desde/hasta] · **Autorización escrita y alcance:** [referencia, dominios, marcas, alias y exclusiones] · **Fecha de corte:** [AAAA-MM-DD]. La plantilla no contiene hallazgos sobre un cliente real. Los ensayos de verificación del catálogo se identifican en las filas de las herramientas.\n\n**Orden de trabajo.** Empieza por la razón social y un identificador estable. Desde ahí llega al aviso legal, al dominio y a las cuentas que la propia organización enlaza. Registra cada salto con su evidencia. Una marca, una filial, un proveedor de correo y un cliente que comparte alojamiento pueden tener relaciones distintas con el objetivo. Mantén una ficha separada por entidad hasta resolverlas.\n\nCada fila de trabajo exige **resultado, URL exacta del documento, fecha de consulta y fecha del hecho**. «No encontrado» significa que se ejecutó la consulta sin localizar evidencia suficiente. Añade dónde, qué variantes buscaste y hasta qué fecha. Reserva «no comprobado» para una consulta sin ejecutar, con la causa. Si una página cambia, conserva copia local con SingleFile y apunta el nombre del archivo. Para documentos conserva el original, su huella SHA-256 y una copia de trabajo."
+  },
+  "routes": [
+    {
+      "id": "organizacion",
+      "scope": "companies",
+      "title": "Organización",
+      "input_types": [
+        "company_name",
+        "company_registry"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "razon-social-nif-jurisdiccion-y-estado",
+          "title": "Razón social, NIF, jurisdicción y estado",
+          "objective": "Razón social, NIF, jurisdicción y estado",
+          "actions": "DatosCIF o eInforma → asiento enlazado y aviso legal. Si coincide el nombre pero difiere el NIF, abrir otro candidato.",
+          "tools": [
+            {
+              "id": "companies-136",
+              "name": "DatosCIF",
+              "mention": "DatosCIF"
+            },
+            {
+              "id": "companies-138",
+              "name": "eInforma",
+              "mention": "eInforma"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "actividad-efectiva",
+          "title": "Actividad efectiva",
+          "objective": "Actividad efectiva",
+          "actions": "Contrastar actividad declarada con memoria o catálogo corporativo fechado. Distinguir objeto social y actividad observada.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "administradores-apoderados-y-cargos-operativos",
+          "title": "Administradores, apoderados y cargos operativos",
+          "objective": "Administradores, apoderados y cargos operativos",
+          "actions": "LibreBOR o DatosCIF → publicación de nombramiento y posible cese. LinkedIn aporta una autodeclaración profesional.",
+          "tools": [
+            {
+              "id": "companies-137",
+              "name": "LibreBOR",
+              "mention": "LibreBOR"
+            },
+            {
+              "id": "companies-136",
+              "name": "DatosCIF",
+              "mention": "DatosCIF"
+            },
+            {
+              "id": "companies-054",
+              "name": "LinkedIn",
+              "mention": "LinkedIn"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "contacto",
+          "title": "Contacto",
+          "objective": "Contacto",
+          "actions": "Página corporativa vigente → buzón de equipo o teléfono publicado. Etiquetar centrales y delegaciones.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "redes-y-perfiles",
+          "title": "Redes y perfiles",
+          "objective": "Redes y perfiles",
+          "actions": "Enlace desde el dominio acreditado y enlace de retorno; registrar URL y alias exactos.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "servicios-y-productos",
+          "title": "Servicios y productos",
+          "objective": "Servicios y productos",
+          "actions": "Página oficial de oferta → comprobar versión, país y periodo.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "ubicaciones",
+          "title": "Ubicaciones",
+          "objective": "Ubicaciones",
+          "actions": "Aviso legal y directorio de sedes → separar domicilio social, oficina y local comercial.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "situacion-del-negocio",
+          "title": "Situación del negocio",
+          "objective": "Situación del negocio",
+          "actions": "Separar hechos fechados en documentos societarios, noticias y opiniones en Glassdoor. Una opinión aislada no acredita salud financiera.",
+          "tools": [
+            {
+              "id": "companies-144",
+              "name": "Glassdoor",
+              "mention": "Glassdoor"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "matriz-filiales-y-marcas",
+          "title": "Matriz, filiales y marcas",
+          "objective": "Matriz, filiales y marcas",
+          "actions": "OpenCorporates o North Data → fuente registral. OEPM → titular, expediente y situación de cada marca.",
+          "tools": [
+            {
+              "id": "companies-139",
+              "name": "OpenCorporates",
+              "mention": "OpenCorporates"
+            },
+            {
+              "id": "companies-140",
+              "name": "North Data",
+              "mention": "North Data"
+            },
+            {
+              "id": "companies-146",
+              "name": "OEPM Localizador de marcas",
+              "mention": "OEPM"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "contratacion-publica",
+          "title": "Contratación pública",
+          "objective": "Contratación pública",
+          "actions": "Buscar denominación y NIF en documentos públicos indexados. El portal del inventario cubre Brasil. Falta un buscador español de contratación en la lista.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        }
+      ]
+    },
+    {
+      "id": "infraestructura-publica",
+      "scope": "companies",
+      "title": "Infraestructura pública",
+      "input_types": [
+        "domain",
+        "ip",
+        "url"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "registrador-y-fechas",
+          "title": "Registrador y fechas",
+          "objective": "Registrador y fechas",
+          "actions": "ICANN Lookup → registro y eventos publicados; usar whois según TLD. Separar registrador, registro y titular visible.",
+          "tools": [
+            {
+              "id": "companies-148",
+              "name": "ICANN Lookup",
+              "mention": "ICANN Lookup"
+            },
+            {
+              "id": "companies-149",
+              "name": "whois",
+              "mention": "whois"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "ns",
+          "title": "NS",
+          "objective": "NS",
+          "actions": "dig, host o nslookup frente al resolvedor recursivo → NS publicados. Registrar nombre consultado, tipo y respuesta.",
+          "tools": [
+            {
+              "id": "companies-157",
+              "name": "dig",
+              "mention": "dig"
+            },
+            {
+              "id": "companies-158",
+              "name": "host",
+              "mention": "host"
+            },
+            {
+              "id": "companies-159",
+              "name": "nslookup",
+              "mention": "nslookup"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "a-aaaa-y-cname",
+          "title": "A, AAAA y CNAME",
+          "objective": "A, AAAA y CNAME",
+          "actions": "Seguir los alias en DNS público y registrar TTL y hora. La IP puede corresponder a una CDN.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "alojamiento-y-cdn",
+          "title": "Alojamiento y CDN",
+          "objective": "Alojamiento y CDN",
+          "actions": "DNS + observación ya recogida por Censys o Shodan. Separar borde observado y alojamiento de origen desconocido.",
+          "tools": [
+            {
+              "id": "companies-174",
+              "name": "Censys / Legacy Search",
+              "mention": "Censys"
+            },
+            {
+              "id": "companies-173",
+              "name": "Shodan",
+              "mention": "Shodan"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "correo",
+          "title": "Correo",
+          "objective": "Correo",
+          "actions": "MXToolbox o dig → MX y prioridades. Un proveedor recibe correo para muchos clientes.",
+          "tools": [
+            {
+              "id": "companies-160",
+              "name": "MXToolbox",
+              "mention": "MXToolbox"
+            },
+            {
+              "id": "companies-157",
+              "name": "dig",
+              "mention": "dig"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "txt-y-politicas-de-correo",
+          "title": "TXT y políticas de correo",
+          "objective": "TXT y políticas de correo",
+          "actions": "Consultar TXT publicados y política DMARC publicada. Registrar el texto exacto y el dominio.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "subdominios",
+          "title": "Subdominios",
+          "objective": "Subdominios",
+          "actions": "crt.sh → nombre, emisor y fecha; contrastar con un enlace corporativo o DNS. Un comodín no enumera hosts, un certificado antiguo no prueba que sigan activos.",
+          "tools": [
+            {
+              "id": "companies-166",
+              "name": "crt.sh",
+              "mention": "crt.sh"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "tecnologias",
+          "title": "Tecnologías",
+          "objective": "Tecnologías",
+          "actions": "BuiltWith o Wappalyzer sobre la web pública. Distinguir detección, fecha y versión verificable.",
+          "tools": [
+            {
+              "id": "companies-180",
+              "name": "BuiltWith",
+              "mention": "BuiltWith"
+            },
+            {
+              "id": "companies-181",
+              "name": "Wappalyzer",
+              "mention": "Wappalyzer"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "web-anterior",
+          "title": "Web anterior",
+          "objective": "Web anterior",
+          "actions": "Wayback Machine → URL de captura y fecha UTC. Una página ausente puede no haberse archivado.",
+          "tools": [
+            {
+              "id": "companies-007",
+              "name": "Wayback Machine",
+              "mention": "Wayback Machine"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "terceros",
+          "title": "Terceros",
+          "objective": "Terceros",
+          "actions": "Aviso de proveedores, registros públicos y recursos ya visibles. Anotar la relación concreta; excluir infraestructura del tercero del alcance operativo.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        }
+      ]
+    },
+    {
+      "id": "exposicion-publica-y-avisos-autorizados",
+      "scope": "companies",
+      "title": "Exposición pública y avisos autorizados",
+      "input_types": [
+        "alias",
+        "email",
+        "domain"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "documentos-publicos-y-metadatos",
+          "title": "Documentos públicos y metadatos",
+          "objective": "Documentos públicos y metadatos",
+          "actions": "Enlace de publicación → descarga local → ExifTool o FOCA local. Un campo Author puede proceder de una plantilla.",
+          "tools": [
+            {
+              "id": "companies-115",
+              "name": "ExifTool",
+              "mention": "ExifTool"
+            },
+            {
+              "id": "companies-116",
+              "name": "FOCA",
+              "mention": "FOCA"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "repositorios-y-codigo-publico",
+          "title": "Repositorios y código público",
+          "objective": "Repositorios y código público",
+          "actions": "Sitio corporativo → organización en GitHub → repositorio y commit fijado. Registrar solo el indicador mínimo de exposición.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "alias-autorizado-p-ej-yubargp",
+          "title": "Alias autorizado, p. ej. yubargp",
+          "objective": "Alias autorizado, p. ej. yubargp",
+          "actions": "Verificar antes que el alias figura en alcance. Abrir únicamente perfiles públicos candidatos y buscar autoría o enlace recíproco. Un alias repetido queda pendiente.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "avisos-sobre-correo-o-dominio",
+          "title": "Avisos sobre correo o dominio",
+          "objective": "Avisos sobre correo o dominio",
+          "actions": "Have I Been Pwned solo para buzón o dominio autorizado y con la verificación que pida. Registrar nombre y fecha del aviso sin acceder a bases filtradas.",
+          "tools": [
+            {
+              "id": "companies-134",
+              "name": "Have I Been Pwned",
+              "mention": "Have I Been Pwned"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        }
+      ]
+    },
+    {
+      "id": "unir-las-piezas-y-entregar",
+      "scope": "companies",
+      "title": "Unir las piezas y entregar",
+      "input_types": [],
+      "guidance": "**Confirmado** exige que la evidencia sustente exactamente la afirmación. **Probable** exige indicios concordantes, con la alternativa principal identificada. **Especulativo** corresponde a una relación plausible sin corroboración suficiente. Dos agregadores que reproducen el mismo asiento suman una fuente. Si los documentos discrepan, conservar ambos y comprobar vigencia y fecha de efectos.",
+      "steps": [
+        {
+          "id": "hallazgo-minimo",
+          "title": "Hallazgo mínimo",
+          "objective": "Hallazgo mínimo",
+          "actions": "[observación concreta]",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "evidencia-y-procedencia",
+          "title": "Evidencia y procedencia",
+          "objective": "Evidencia y procedencia",
+          "actions": "[URL, fecha, huella]",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "que-exposicion-implica",
+          "title": "Qué exposición implica",
+          "objective": "Qué exposición implica",
+          "actions": "[información visible y consecuencia para el cliente]",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "hipotesis-alternativa",
+          "title": "Hipótesis alternativa",
+          "objective": "Hipótesis alternativa",
+          "actions": "[p. ej., proveedor compartido, copia antigua, homónimo]",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "confianza",
+          "title": "Confianza",
+          "objective": "Confianza",
+          "actions": "[confirmado / probable / especulativo]",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "accion-verificable",
+          "title": "Acción verificable",
+          "objective": "Acción verificable",
+          "actions": "[responsable, cambio esperado y verificación pasiva]",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "mensaje-al-cliente-cinco-lineas",
+          "title": "Mensaje al cliente, cinco líneas",
+          "objective": "Mensaje al cliente, cinco líneas",
+          "actions": "1. Observamos [hecho] en [fuente y fecha].\n2. Importa porque [consecuencia concreta para este activo o proceso].\n3. La confianza es [nivel] por [evidencia y alternativa].\n4. Recomendamos [acción proporcionada] y comprobar [resultado verificable].\n5. Quedó pendiente [incertidumbre, alcance o limitación].",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "limites-de-ejecucion",
+          "title": "Límites de ejecución",
+          "objective": "Límites de ejecución",
+          "actions": "Consultar lo publicado o ya recogido por terceros. En urlscan.io leer capturas existentes; en Shodan y Censys leer observaciones existentes. Desactivar módulos activos y omitir escaneo, fuzzing, enumeración por fuerza bruta, validaciones SMTP, recuperación de cuentas e intentos de acceso. Respetar la autorización escrita y mantener documentos de cliente en el equipo local. Un resultado sobre un tercero se documenta como relación sin ampliar automáticamente el alcance.",
+          "tools": [
+            {
+              "id": "companies-172",
+              "name": "urlscan.io",
+              "mention": "urlscan.io"
+            },
+            {
+              "id": "companies-173",
+              "name": "Shodan",
+              "mention": "Shodan"
+            },
+            {
+              "id": "companies-174",
+              "name": "Censys / Legacy Search",
+              "mention": "Censys"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        }
+      ]
+    },
+    {
+      "id": "nombre-y-apellidos",
+      "scope": "people",
+      "title": "Nombre y apellidos",
+      "input_types": [
+        "name"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Google Search → nombre exacto con profesión, organización o evento conocido. Probar ambos apellidos, tildes y orden.",
+          "tools": [
+            {
+              "id": "people-001",
+              "name": "Google Search",
+              "mention": "Google Search"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, retirar un filtro y probar una variante en Bing.",
+          "tools": [
+            {
+              "id": "people-002",
+              "name": "Bing",
+              "mention": "Bing"
+            }
+          ],
+          "expected": "",
+          "next": "Con cero resultados, retirar un filtro y probar una variante en Bing."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Con varios, abrir fichas A/B por organización y periodo.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Si una fuente firmada enlaza una cuenta, seguir **perfil**; si aporta un cargo fechado, seguir **empresa/cargo**.",
+          "tools": [],
+          "expected": "",
+          "next": "Si una fuente firmada enlaza una cuenta, seguir **perfil**; si aporta un cargo fechado, seguir **empresa/cargo**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Leer programa, firma o directorio original. Contrastar con otra publicación que tenga procedencia independiente.",
+          "tools": [],
+          "expected": "Leer programa, firma o directorio original. Contrastar con otra publicación que tenga procedencia independiente.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Si solo coincide el nombre, mantener separados. Si las fechas o funciones son incompatibles, descartar esa relación.",
+          "tools": [],
+          "expected": "",
+          "next": "Si solo coincide el nombre, mantener separados. Si las fechas o funciones son incompatibles, descartar esa relación."
+        }
+      ]
+    },
+    {
+      "id": "alias",
+      "scope": "people",
+      "title": "Alias",
+      "input_types": [
+        "alias"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Buscar el alias exacto en Google y después con Sherlock o Blackbird. Abrir la URL pública devuelta.",
+          "tools": [
+            {
+              "id": "people-045",
+              "name": "Sherlock",
+              "mention": "Sherlock"
+            },
+            {
+              "id": "people-046",
+              "name": "Blackbird",
+              "mention": "Blackbird"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, usar variantes que el interesado ya haya publicado.",
+          "tools": [],
+          "expected": "",
+          "next": "Con cero resultados, usar variantes que el interesado ya haya publicado."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Separar candidatos por plataforma.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Si una biografía enlaza un sitio o perfil concreto, pasar a **perfil** o **web personal** conservando la URL de origen.",
+          "tools": [],
+          "expected": "",
+          "next": "Si una biografía enlaza un sitio o perfil concreto, pasar a **perfil** o **web personal** conservando la URL de origen."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Confrontar créditos de autoría, enlaces recíprocos y fechas. Dos buscadores que devuelven el mismo perfil aportan una observación.",
+          "tools": [],
+          "expected": "Confrontar créditos de autoría, enlaces recíprocos y fechas. Dos buscadores que devuelven el mismo perfil aportan una observación.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Alias solo, avatar genérico o respuesta automática de “usuario encontrado” no bastan. Detener si la cuenta exige acceso privado.",
+          "tools": [],
+          "expected": "",
+          "next": "Alias solo, avatar genérico o respuesta automática de “usuario encontrado” no bastan. Detener si la cuenta exige acceso privado."
+        }
+      ]
+    },
+    {
+      "id": "correo-electronico-publico",
+      "scope": "people",
+      "title": "Correo electrónico público",
+      "input_types": [
+        "email"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Buscar la dirección literal en Google y abrir la página que la publicó.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, revisar el directorio institucional vigente o GitHub Search si se publicó en un proyecto conocido.",
+          "tools": [
+            {
+              "id": "people-057",
+              "name": "GitHub Search",
+              "mention": "GitHub Search"
+            }
+          ],
+          "expected": "",
+          "next": "Con cero resultados, revisar el directorio institucional vigente o GitHub Search si se publicó en un proyecto conocido."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Si hay varios autores, separar buzón de equipo, autor de una página y destinatario.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Dominio profesional publicado → **empresa/cargo**. Firma explícita con enlace → **perfil**.",
+          "tools": [],
+          "expected": "",
+          "next": "Dominio profesional publicado → **empresa/cargo**. Firma explícita con enlace → **perfil**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Revisar fecha y propósito de publicación, y que otra fuente atribuya el buzón a la misma función. Hunter ayuda a localizar la fuente; un patrón generado no prueba que exista el buzón.",
+          "tools": [
+            {
+              "id": "people-064",
+              "name": "Hunter.io",
+              "mention": "Hunter"
+            }
+          ],
+          "expected": "Revisar fecha y propósito de publicación, y que otra fuente atribuya el buzón a la misma función. Hunter ayuda a localizar la fuente; un patrón generado no prueba que exista el buzón.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Si solo hay una permutación o un commit con autor autodeclarado, dejar pendiente. Sin validación SMTP, restablecimientos, mensajes de prueba ni consulta de filtraciones.",
+          "tools": [],
+          "expected": "",
+          "next": "Si solo hay una permutación o un commit con autor autodeclarado, dejar pendiente. Sin validación SMTP, restablecimientos, mensajes de prueba ni consulta de filtraciones."
+        }
+      ]
+    },
+    {
+      "id": "telefono-de-contacto-divulgado",
+      "scope": "people",
+      "title": "Teléfono de contacto divulgado",
+      "input_types": [
+        "phone"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Normalizar a formato internacional, conservar original y buscar variantes con +34, 0034 y agrupaciones nacionales en Google.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, revisar Páginas Amarillas si es profesional.",
+          "tools": [
+            {
+              "id": "people-095",
+              "name": "Páginas Amarillas",
+              "mention": "Páginas Amarillas"
+            }
+          ],
+          "expected": "",
+          "next": "Con cero resultados, revisar Páginas Amarillas si es profesional."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Si varias fichas comparten número, separar centralita, sede y profesional.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Si la página institucional lo publica como contacto de un servicio, seguir **empresa/cargo**.",
+          "tools": [],
+          "expected": "",
+          "next": "Si la página institucional lo publica como contacto de un servicio, seguir **empresa/cargo**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Comprobar la página vigente y su fecha frente a una anterior en Wayback Machine. CNMC acredita el operador móvil actual; la guía de numeración interpreta prefijos. Ninguna acredita titularidad.",
+          "tools": [
+            {
+              "id": "people-007",
+              "name": "Wayback Machine",
+              "mention": "Wayback Machine"
+            },
+            {
+              "id": "people-082",
+              "name": "CNMC · Consulta de portabilidad móvil",
+              "mention": "CNMC"
+            }
+          ],
+          "expected": "Comprobar la página vigente y su fecha frente a una anterior en Wayback Machine. CNMC acredita el operador móvil actual; la guía de numeración interpreta prefijos. Ninguna acredita titularidad.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Reasignación, centralita, apodo de agenda o denuncia anónima impiden atribuir una persona. Acotar a la entidad que lo publicó.",
+          "tools": [],
+          "expected": "",
+          "next": "Reasignación, centralita, apodo de agenda o denuncia anónima impiden atribuir una persona. Acotar a la entidad que lo publicó."
+        }
+      ]
+    },
+    {
+      "id": "fotografia-o-avatar-publico",
+      "scope": "people",
+      "title": "Fotografía o avatar público",
+      "input_types": [
+        "image"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Guardar referencia de la publicación. TinEye → copias y primera detección; Google Lens o Bing Visual Search → versiones reencuadradas.",
+          "tools": [
+            {
+              "id": "people-112",
+              "name": "TinEye",
+              "mention": "TinEye"
+            },
+            {
+              "id": "people-109",
+              "name": "Google Images / Lens",
+              "mention": "Lens"
+            },
+            {
+              "id": "people-110",
+              "name": "Bing Visual Search",
+              "mention": "Bing Visual Search"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, probar un recorte contextual de una copia de trabajo.",
+          "tools": [],
+          "expected": "",
+          "next": "Con cero resultados, probar un recorte contextual de una copia de trabajo."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Separar cada candidato en autor/a, persona retratada y cuenta republicadora.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Un crédito o enlace al original permite pasar a **perfil/publicación**.",
+          "tools": [],
+          "expected": "",
+          "next": "Un crédito o enlace al original permite pasar a **perfil/publicación**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Comparar encuadre, secuencia, pie y fecha pública; Wayback Machine puede acreditar que la página ya existía en determinada fecha. ExifTool local solo aporta una pista.",
+          "tools": [
+            {
+              "id": "people-007",
+              "name": "Wayback Machine",
+              "mention": "Wayback Machine"
+            },
+            {
+              "id": "people-115",
+              "name": "ExifTool",
+              "mention": "ExifTool"
+            }
+          ],
+          "expected": "Comparar encuadre, secuencia, pie y fecha pública; Wayback Machine puede acreditar que la página ya existía en determinada fecha. ExifTool local solo aporta una pista.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Primera indexación no equivale a toma ni autoría. Si solo existe parecido facial o se perdió el contexto, dejar pendiente.",
+          "tools": [],
+          "expected": "",
+          "next": "Primera indexación no equivale a toma ni autoría. Si solo existe parecido facial o se perdió el contexto, dejar pendiente."
+        }
+      ]
+    },
+    {
+      "id": "url-de-perfil-o-publicacion",
+      "scope": "people",
+      "title": "URL de perfil o publicación",
+      "input_types": [
+        "url"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Abrir permalink; registrar autor mostrado, fecha y enlaces externos.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Si desapareció, consultar Wayback Machine y buscar una frase exacta del título.",
+          "tools": [
+            {
+              "id": "people-007",
+              "name": "Wayback Machine",
+              "mention": "Wayback Machine"
+            }
+          ],
+          "expected": "",
+          "next": "Si desapareció, consultar Wayback Machine y buscar una frase exacta del título."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Si hay varias copias, separar republicación y fuente inicial.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Un enlace explícito a un dominio lleva a **web personal**; una firma a **nombre**.",
+          "tools": [],
+          "expected": "",
+          "next": "Un enlace explícito a un dominio lleva a **web personal**; una firma a **nombre**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Comprobar enlace de retorno, nota de autoría y captura fechada. Distinguir nombre visible de identificador estable de la plataforma.",
+          "tools": [],
+          "expected": "Comprobar enlace de retorno, nota de autoría y captura fechada. Distinguir nombre visible de identificador estable de la plataforma.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Si la copia solo cita otra copia o el perfil cambió de propietario sin fecha demostrable, dejar sin atribuir el periodo dudoso.",
+          "tools": [],
+          "expected": "",
+          "next": "Si la copia solo cita otra copia o el perfil cambió de propietario sin fecha demostrable, dejar sin atribuir el periodo dudoso."
+        }
+      ]
+    },
+    {
+      "id": "empresa-cargo-o-centro-educativo",
+      "scope": "people",
+      "title": "Empresa, cargo o centro educativo",
+      "input_types": [
+        "company_name",
+        "company_registry"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Google Search → directorio público, programa de evento o publicación institucional. LinkedIn como referencia declarada.",
+          "tools": [
+            {
+              "id": "people-001",
+              "name": "Google Search",
+              "mention": "Google Search"
+            },
+            {
+              "id": "people-054",
+              "name": "LinkedIn",
+              "mention": "LinkedIn"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, consultar web institucional archivada para el periodo.",
+          "tools": [],
+          "expected": "",
+          "next": "Con cero resultados, consultar web institucional archivada para el periodo."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Separar candidatos por institución, campus, cargo y fechas.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Un programa que enlaza una ponencia individual lleva a **publicación**; un nombramiento con nombre completo a **nombre**.",
+          "tools": [],
+          "expected": "",
+          "next": "Un programa que enlaza una ponencia individual lleva a **publicación**; un nombramiento con nombre completo a **nombre**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Para cargos mercantiles, DatosCIF o LibreBOR → asiento de nombramiento y posibles ceses. Para estudios o empleo, exigir fuente que describa esa relación concreta.",
+          "tools": [
+            {
+              "id": "people-136",
+              "name": "DatosCIF",
+              "mention": "DatosCIF"
+            },
+            {
+              "id": "people-137",
+              "name": "LibreBOR",
+              "mention": "LibreBOR"
+            }
+          ],
+          "expected": "Para cargos mercantiles, DatosCIF o LibreBOR → asiento de nombramiento y posibles ceses. Para estudios o empleo, exigir fuente que describa esa relación concreta.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Una ponencia en una universidad solo acredita participación. Si el periodo es histórico, fechar la afirmación y dejar el cargo actual pendiente.",
+          "tools": [],
+          "expected": "",
+          "next": "Una ponencia en una universidad solo acredita participación. Si el periodo es histórico, fechar la afirmación y dejar el cargo actual pendiente."
+        }
+      ]
+    },
+    {
+      "id": "documento-dominio-o-web-personal",
+      "scope": "people",
+      "title": "Documento, dominio o web personal",
+      "input_types": [
+        "file",
+        "domain",
+        "url"
+      ],
+      "guidance": null,
+      "steps": [
+        {
+          "id": "first_step",
+          "title": "Primera consulta",
+          "objective": "Primera consulta",
+          "actions": "Abrir su página de publicación. Para un documento, guardar original y leer localmente con ExifTool. Para dominio, ICANN Lookup y Wayback Machine.",
+          "tools": [
+            {
+              "id": "people-115",
+              "name": "ExifTool",
+              "mention": "ExifTool"
+            },
+            {
+              "id": "people-148",
+              "name": "ICANN Lookup",
+              "mention": "ICANN Lookup"
+            },
+            {
+              "id": "people-007",
+              "name": "Wayback Machine",
+              "mention": "Wayback Machine"
+            }
+          ],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "zero_results",
+          "title": "Si no hay resultados",
+          "objective": "Si no hay resultados",
+          "actions": "Con cero resultados, revisar portada, créditos y versiones anteriores.",
+          "tools": [],
+          "expected": "",
+          "next": "Con cero resultados, revisar portada, créditos y versiones anteriores."
+        },
+        {
+          "id": "separate_candidates",
+          "title": "Separar candidatos",
+          "objective": "Separar candidatos",
+          "actions": "Separar firmante, editor, propietario del sitio y organización que alojó el fichero.",
+          "tools": [],
+          "expected": "",
+          "next": ""
+        },
+        {
+          "id": "switch_route",
+          "title": "Orientación siguiente",
+          "objective": "Orientación siguiente",
+          "actions": "Enlace público «mi perfil» → **perfil**; contacto divulgado → **correo**.",
+          "tools": [],
+          "expected": "",
+          "next": "Enlace público «mi perfil» → **perfil**; contacto divulgado → **correo**."
+        },
+        {
+          "id": "corroborate",
+          "title": "Corroborar el hallazgo",
+          "objective": "Corroborar el hallazgo",
+          "actions": "Contrastar firma visible, contexto editorial y enlace de retorno. Copias de la misma plantilla o servidores compartidos cuentan como una sola pista débil.",
+          "tools": [],
+          "expected": "Contrastar firma visible, contexto editorial y enlace de retorno. Copias de la misma plantilla o servidores compartidos cuentan como una sola pista débil.",
+          "next": ""
+        },
+        {
+          "id": "stop",
+          "title": "Cuándo detenerse",
+          "objective": "Cuándo detenerse",
+          "actions": "Si solo coincide Author, registrador, IP o proveedor de alojamiento, parar la atribución. Registrar qué evidencia falta.",
+          "tools": [],
+          "expected": "",
+          "next": "Si solo coincide Author, registrador, IP o proveedor de alojamiento, parar la atribución. Registrar qué evidencia falta."
+        }
+      ]
+    },
+    {
+      "id": "ubicacion",
+      "scope": "people",
+      "title": "Ubicación",
+      "input_types": [
+        "location"
+      ],
+      "guidance": "Trabaja solo con fuentes públicas legítimas y no presupongas la presencia de una persona o empresa.",
+      "steps": [
+        {
+          "id": "identificar",
+          "title": "Precisar el lugar",
+          "objective": "Distinguir lugares homónimos",
+          "actions": "Registra la referencia original y contrasta dirección, municipio o coordenadas con cartografía pública pertinente.",
+          "tools": [],
+          "expected": "Ubicación candidata con referencia y fecha; anota si sigue siendo ambigua.",
+          "next": ""
+        },
+        {
+          "id": "contrastar",
+          "title": "Contrastar la vinculación",
+          "objective": "Distinguir lugar y atribución",
+          "actions": "Contrasta una segunda fuente independiente. Si se afirma una vinculación, conserva la evidencia que la nombra de forma explícita.",
+          "tools": [],
+          "expected": "Evidencia independiente o limitación documentada.",
+          "next": "Si no hay respaldo, deja la vinculación pendiente."
+        }
+      ]
+    },
+    {
+      "id": "ubicacion",
+      "scope": "companies",
+      "title": "Ubicación",
+      "input_types": [
+        "location"
+      ],
+      "guidance": "Trabaja solo con fuentes públicas legítimas y no presupongas la presencia de una persona o empresa.",
+      "steps": [
+        {
+          "id": "identificar",
+          "title": "Precisar el lugar",
+          "objective": "Distinguir lugares homónimos",
+          "actions": "Registra la referencia original y contrasta dirección, municipio o coordenadas con cartografía pública pertinente.",
+          "tools": [],
+          "expected": "Ubicación candidata con referencia y fecha; anota si sigue siendo ambigua.",
+          "next": ""
+        },
+        {
+          "id": "contrastar",
+          "title": "Contrastar la vinculación",
+          "objective": "Distinguir lugar y atribución",
+          "actions": "Contrasta una segunda fuente independiente. Si se afirma una vinculación, conserva la evidencia que la nombra de forma explícita.",
+          "tools": [],
+          "expected": "Evidencia independiente o limitación documentada.",
+          "next": "Si no hay respaldo, deja la vinculación pendiente."
+        }
+      ]
+    }
+  ]
+}
