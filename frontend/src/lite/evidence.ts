@@ -7,6 +7,7 @@ export const kinds = {
   evidence: "Evidencia", note: "Nota", resource: "Recurso", profile: "Perfil", url: "URL", alias: "Alias",
   person: "Persona", company: "Empresa", email: "Correo", phone: "Teléfono", domain: "Dominio", ip: "IP",
   location: "Ubicación", document: "Documento", image: "Imagen", metadata: "Metadatos", other: "Otro",
+  account: "Cuenta", exposure: "Exposición", mention: "Mención web", dns: "DNS",
 } as const;
 export const graphKinds = ["evidence", "resource", "profile", "url", "alias", "person", "company", "email", "phone", "domain", "ip", "location", "document"] as const;
 export const kindName = (kind: string) => kind === "group" ? "Grupo" : kinds[kind as keyof typeof kinds] ?? kind;

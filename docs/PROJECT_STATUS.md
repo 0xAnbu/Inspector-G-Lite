@@ -11,5 +11,6 @@
 - Decisión del usuario: se elimina la casilla de autorización previa a ejecutar motores (implícita en el uso); afecta R040, R073 y AC-90.
 - Decisión del usuario: «Funciona» sin verificación obligatoria (R137) y sin motivo obligatorio si falta URL; categoría «Utilidades» solo para herramientas.
 - Docker/Windows: imagen Kali fijada por digest con motores y bwrap (seccomp/systempaths unconfined, documentado); catálogo sembrado en el volumen; lanzador `Inspector-G.cmd`. Verificado en Docker rootless Linux; Windows real pendiente (R009 sigue BLOCKED).
-- Última prueba: `./inspector-g test -q` → 72 passed, svelte-check 0 errores.
+- Ampliación pedida por el usuario (fuera del contrato original, sin filas propias): WhatsMyName (lista fijada `abcb19d` + SHA-256), Filtraciones (XposedOrNot y LeakCheck, solo nombres y fechas), Búsqueda web (DuckDuckGo HTML; captcha → fallo `blocked` y 30 min sin ofrecerse, nunca se reintenta ni se elude). Workers de biblioteca estándar en `inspector_g/lite/workers/`, ejecutados en bwrap con límites ampliados para concurrencia (`CRAWLER`). Preferencias en `preferences.json` (Maigret top N, NSFW de WhatsMyName, país por defecto). El detalle de evidencia muestra el dato de partida (`data.query` de cada observación automática).
+- Última prueba: `./inspector-g test -q` → 75 passed (incluidas N4 de red), svelte-check 0 errores.
 - Pendiente: N4 de GHunt (necesita credenciales del usuario); aserción específica por fila para las 163 IMPLEMENTED; capturas comparativas sistemáticas a las 4 resoluciones; Docker cuando se retome.

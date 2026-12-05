@@ -6,7 +6,7 @@ import re
 import tempfile
 from threading import Event
 
-from .install_tools import EXIF_VERSION, PHONEINFOGA_VERSION, PYPI, executable, venv
+from .install_tools import EXIF_VERSION, PHONEINFOGA_VERSION, PYPI, WMN_COMMIT, WMN_DATA, executable, venv
 from .sandbox import PYTHON, Result, Sandbox
 
 PHONE_VERSION = '9.0.45'
@@ -59,6 +59,9 @@ ENGINES = {engine.id: engine for engine in (
     Engine('h8mail', 'h8mail', ('email',), PYPI['h8mail'][1], network=True),
     Engine('phoneinfoga', 'PhoneInfoga', ('phone',), PHONEINFOGA_VERSION),
     Engine('ignorant', 'Ignorant', ('phone',), PYPI['ignorant'][1], network=True),
+    Engine('whatsmyname', 'WhatsMyName', ('alias',), WMN_COMMIT[:7], network=True),
+    Engine('leaks', 'Filtraciones', ('email',), '1.0', network=True),
+    Engine('websearch', 'Búsqueda web', ('alias', 'email', 'phone', 'name', 'company_name'), '1.0', network=True),
     Engine('maltego', 'Maltego', ('domain', 'ip'), '4.14.1',
            'Instalación manual del proveedor: descarga Maltego Graph, inicia sesión con tu cuenta y activa tu plan. '
            'Inspector-G no ejecuta transforms comerciales.'),
@@ -77,14 +80,20 @@ def _package() -> tuple[str | None, Path | None]:
 SPIDERFOOT_SHARE = Path('/usr/share/spiderfoot')
 # Passive SpiderFoot module: DNS resolution only. Other modules (active scans, keyed APIs) are not offered.
 SPIDERFOOT_MODULES = ('sfp_dnsresolve',)
-DEFAULT_SITES = ('GitHub', 'GitLab', 'Reddit')
 SITE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}')
 PROFILE_LINE = re.compile(r'^\[\+\] ([^:\n]{1,80}): (https?://\S{1,300})$', re.M)
 PYTHON_SPACE = 4 * 1024 * 1024 * 1024
+# Standard-library workers bundled with the application (no third-party code), run with the system Python.
+WORKERS = {name: Path(__file__).parent / 'workers' / f'{name}.py' for name in ('whatsmyname', 'leaks', 'websearch')}
+# Concurrent site checkers need more descriptors and threads than the default sandbox limits. RLIMIT_NPROC
+# counts every thread of the host user; RLIMIT_DATA and RLIMIT_AS count each thread's stack and malloc arena.
+CRAWLER = {'files': 1024, 'processes': 8192, 'address_space': 16 * 1024 * 1024 * 1024,
+           'data_limit': 4 * 1024 * 1024 * 1024}
 
 
 def sites(context: str | None) -> list[str]:
-    names = [name.strip() for name in (context or '').split(',') if name.strip()] or list(DEFAULT_SITES)
+    """Platforms named by the investigator; empty means the engine's default coverage."""
+    names = [name.strip() for name in (context or '').split(',') if name.strip()]
     if len(names) > 20 or not all(SITE.fullmatch(name) for name in names):
         raise ValueError('Lista de plataformas no válida (máximo 20 nombres oficiales).')
     return names
@@ -106,6 +115,12 @@ def _binary(engine: str) -> tuple[Path, dict[Path, str]]:
 
 
 def _version(engine: Engine, sandbox: Sandbox) -> tuple[str | None, str | None]:
+    if engine.id in WORKERS:
+        if sandbox.error:
+            return None, sandbox.error
+        if not WORKERS[engine.id].is_file() or engine.id == 'whatsmyname' and not WMN_DATA.is_file():
+            return None, 'Motor no instalado; ejecuta ./inspector-g repair.'
+        return engine.pin, None
     if engine.id == 'phonenumbers':
         version, path = _package()
         if version != engine.pin or path is None or sandbox.error:
@@ -145,7 +160,8 @@ _VERSIONS: dict[tuple, tuple[str | None, str | None]] = {}
 def _cached_version(engine: Engine, sandbox: Sandbox, refresh: bool) -> tuple[str | None, str | None]:
     # Probing starts each engine inside the sandbox; the result only changes when the installation changes.
     try:
-        binary, _ = _binary(engine.id) if engine.id != 'phonenumbers' else (Path(__file__), None)
+        binary = (WORKERS[engine.id] if engine.id in WORKERS else Path(__file__) if engine.id == 'phonenumbers'
+                  else _binary(engine.id)[0])
         stamp = binary.resolve().stat().st_mtime_ns
     except (OSError, ValueError):
         stamp = None
@@ -169,35 +185,54 @@ def inventory(sandbox: Sandbox, refresh: bool = False) -> list[dict]:
 
 
 def run(engine: str, sandbox: Sandbox, value: str, context: str | None, cancel: Event,
-        *, file: Path | None = None, credentials=None) -> Result:
+        *, file: Path | None = None, credentials=None, preferences=None) -> Result:
     if engine == 'phonenumbers':
         version, path = _package()
         if version != PHONE_VERSION or path is None:
             raise FileNotFoundError('Phonenumbers')
         return sandbox.run([str(PYTHON), '-I', '-c', PHONE_WORKER, value, context or ''],
                            binds={path: '/ig-deps/phonenumbers'}, cancel=cancel)
+    if engine in WORKERS:
+        binds = {WORKERS[engine]: '/ig/worker.py'}
+        args = [value]
+        if engine == 'whatsmyname':
+            binds[WMN_DATA] = '/ig/wmn-data.json'
+            args = ['/ig/wmn-data.json', value, '1' if preferences and preferences.wmn_nsfw else '0']
+        return sandbox.run([str(PYTHON), '-I', '/ig/worker.py', *args], binds=binds, cancel=cancel, network=True,
+                           timeout=600 if engine == 'whatsmyname' else 90, **CRAWLER)
     binary, binds = _binary(engine)
     if engine == 'exiftool' and file is not None:
         binds[file] = '/work/input'
         return sandbox.run([str(binary), '-j', '-G1', '-n', '/work/input'], binds=binds, cancel=cancel)
+    if engine == 'ignorant' or engine == 'phoneinfoga' and not value.startswith('+'):
+        import phonenumbers
+        try:
+            number = phonenumbers.parse(value, context or None)
+        except phonenumbers.NumberParseException as error:
+            raise ValueError('Número de teléfono no interpretable.') from error
     if engine == 'phoneinfoga':
         if not value.startswith('+'):
-            raise ValueError('PhoneInfoga requiere formato internacional.')
+            # PhoneInfoga only accepts international format; the region typed or from Configuración completes it.
+            value = phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
         return sandbox.run([str(binary), 'scan', '--number', value, '--disable', 'googlesearch',
                             '--disable', 'googlecse', '--disable', 'numverify', '--disable', 'ovh'],
                            binds=binds, cancel=cancel, address_space=GO_ADDRESS_SPACE)
     if engine == 'sherlock':
-        args = ['--print-all', '--no-txt', '--timeout', '15']
+        # Without a platform list Sherlock checks every site it knows.
+        args = ['--print-found', '--no-txt', '--timeout', '15']
         for name in sites(context):
             args += ['--site', name]
         return sandbox.run([str(binary), *args, '--', value], binds=binds, cancel=cancel, network=True,
-                           timeout=180, address_space=PYTHON_SPACE)
+                           timeout=900, **CRAWLER)
     if engine == 'maigret':
-        args = ['--no-progressbar', '--no-color', '--no-recursion', '--timeout', '15']
-        for name in sites(context):
+        args = ['--no-progressbar', '--no-color', '--no-recursion', '--timeout', '15', '--retries', '1']
+        named = sites(context)
+        for name in named:
             args += ['--site', name]
+        if not named:
+            args += ['--top-sites', str(preferences.maigret_top_sites if preferences else 500)]
         return sandbox.run([str(binary), *args, value], binds=binds, cancel=cancel, network=True,
-                           timeout=180, address_space=PYTHON_SPACE)
+                           timeout=900, **CRAWLER)
     if engine == 'spiderfoot':
         return sandbox.run([str(binary), '-s', value, '-m', ','.join(SPIDERFOOT_MODULES), '-o', 'json', '-q'],
                            binds=binds, cancel=cancel, network=True, timeout=300, address_space=PYTHON_SPACE)
@@ -205,8 +240,6 @@ def run(engine: str, sandbox: Sandbox, value: str, context: str | None, cancel: 
         return sandbox.run([str(binary), '--only-used', '--no-color', '--no-clear', '-NP', value], binds=binds,
                            cancel=cancel, network=True, timeout=240, address_space=PYTHON_SPACE)
     if engine == 'ignorant':
-        import phonenumbers
-        number = phonenumbers.parse(value, None)
         return sandbox.run([str(binary), '--only-used', '--no-color', '--no-clear', str(number.country_code),
                             str(number.national_number)], binds=binds, cancel=cancel, network=True, timeout=240,
                            address_space=PYTHON_SPACE)
@@ -221,9 +254,8 @@ def run(engine: str, sandbox: Sandbox, value: str, context: str | None, cancel: 
                 args = ['email', value, '--json', '/out/result.json']
             else:
                 args = ['-t', value, '-j', '/out/result.json']
-                config = credentials.h8mail_config(out) if credentials else None
-                if config:
-                    args += ['-c', '/out/' + config.name]
+                if credentials:
+                    args += ['-c', '/out/' + credentials.h8mail_config(out).name]
             result = sandbox.run([str(binary), *args], binds=binds, writable=writable, cancel=cancel, network=True,
                                  timeout=300, address_space=PYTHON_SPACE)
             saved = out / 'result.json'
@@ -295,6 +327,45 @@ def dns(result: Result, target: str) -> tuple[list[dict], bool]:
                    and e.get('type') in ('IP Address', 'IPv6 Address', 'Internet Name', 'Domain Name')
                    and isinstance(e.get('data'), str) and len(e['data']) <= 253 and e['data'] != target})
     return [{'type': kind, 'value': value} for kind, value in kept], result.code == 0 and not kept
+
+
+def _json(result: Result) -> dict | None:
+    try:
+        data = json.loads(result.out)
+    except (UnicodeError, ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def wmn_profiles(result: Result) -> tuple[list[dict], bool]:
+    data = _json(result)
+    if data is None or not data.get('checked'):
+        return [], False
+    found = [{'site': str(item['site'])[:80], 'url': str(item['url'])} for item in data.get('found', [])
+             if isinstance(item, dict) and str(item.get('url', '')).startswith(('https://', 'http://'))]
+    return found, not found
+
+
+def leak_sources(result: Result) -> tuple[list[dict], bool]:
+    data = _json(result)
+    if data is None or not data.get('checked'):
+        return [], False
+    found = [{'name': str(item['name'])[:120], 'date': str(item['date'])[:20] if item.get('date') else None,
+              'via': [str(via) for via in item.get('via', [])][:2]}
+             for item in data.get('sources', []) if isinstance(item, dict) and item.get('name')]
+    return found, not found
+
+
+def web_results(result: Result) -> tuple[list[dict], bool, bool]:
+    """Results, valid negative and whether the search engine blocked the query."""
+    data = _json(result)
+    if data is None:
+        return [], False, False
+    if data.get('state') == 'blocked':
+        return [], False, True
+    found = [item for item in data.get('results', []) if isinstance(item, dict)
+             and str(item.get('url', '')).startswith(('https://', 'http://'))]
+    return found, data.get('state') == 'ok' and not found, False
 
 
 def fields(engine: str, result: Result) -> tuple[dict | None, bool]:

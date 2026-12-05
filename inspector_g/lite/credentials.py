@@ -11,8 +11,11 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 # Only real adapters that need credentials (R071). h8mail keys follow its own configuration names.
-H8MAIL_KEYS = ('hibp', 'hunterio', 'emailrep', 'intelx_key', 'snusbase_token', 'snusbase_url', 'dehashed_email',
-               'dehashed_key', 'breachdirectory_user', 'breachdirectory_pass', 'weleakinfo_pub', 'weleakinfo_priv')
+H8MAIL_KEYS = ('leak-lookup_pub', 'leak-lookup_priv', 'hibp', 'hunterio', 'emailrep', 'intelx_key', 'snusbase_token', 'snusbase_url', 'dehashed_email',
+               'dehashed_key', 'breachdirectory_user', 'breachdirectory_pass')
+# Public example key shipped (commented) in h8mail's own generated configuration; it only names breaches.
+# Used whenever the user has not set their own value, so h8mail returns results without any account.
+LEAKLOOKUP_PUBLIC = '1bf94ff907f68d511de9a610a6ff9263'
 GHUNT_METHODS = {'companion': '2', 'oauth': '3', 'master': '4'}
 
 
@@ -68,10 +71,8 @@ class Credentials:
                 os.fsync(target.fileno())
             os.replace(temporary, self.root / 'h8mail.json')
 
-    def h8mail_config(self, directory: Path) -> Path | None:
-        keys = self.h8mail()
-        if not keys:
-            return None
+    def h8mail_config(self, directory: Path) -> Path:
+        keys = {'leak-lookup_pub': LEAKLOOKUP_PUBLIC} | self.h8mail()
         path = directory / 'h8mail.ini'
         path.write_text('[h8mail]\n' + ''.join(f'{key} = {value}\n' for key, value in keys.items()), encoding='utf-8')
         path.chmod(0o600)
@@ -79,7 +80,7 @@ class Credentials:
 
     def status(self) -> dict:
         keys = self.h8mail()
-        return {'h8mail': {key: key in keys for key in H8MAIL_KEYS}, 'ghunt': {'configured': self.ghunt_ready()}}
+        return {'h8mail': {key: key in keys for key in H8MAIL_KEYS}, 'h8mail_default': ['leak-lookup_pub'], 'ghunt': {'configured': self.ghunt_ready()}}
 
     def router(self, ghunt_login) -> APIRouter:
         api = APIRouter(prefix='/api/credentials')

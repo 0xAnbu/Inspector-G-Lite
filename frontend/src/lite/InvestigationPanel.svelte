@@ -49,10 +49,10 @@
   type ExternalPreview = { name: string; url: string; domain: string; value: string | null };
 
   const cardLabels = [
-    { key: "active", label: "Evidencias únicas", caption: "Evidencias activas", href: "#/evidencias" },
-    { key: "observations", label: "Observaciones", caption: "Resultados antes de agrupar", href: null },
+    { key: "active", label: "Únicas", caption: "Evidencias activas", href: "#/evidencias" },
     { key: "validated", label: "Validadas", caption: "Método registrado", href: "#/evidencias?state=validated" },
     { key: "pending", label: "Por revisar", caption: "Pendientes de validación", href: "#/evidencias?state=pending" },
+    { key: "observations", label: "Observaciones", caption: "Resultados antes de agrupar", href: null },
   ] as const;
   const formatDate = new Intl.DateTimeFormat("es", { dateStyle: "short", timeStyle: "short" });
   const active = (job: Job) => job.state === "pending" || job.state === "running";
@@ -88,7 +88,9 @@
   const matching = $derived(inventory.filter(engine => form.kind && engine.input_types.includes(form.kind)));
   const eligible = $derived(matching.filter(engine => !engineBlock(engine)));
   const selection = $derived(form.selection === null
-    ? eligible.filter(engine => engine.cost === "free" && !engine.network).map(engine => engine.id)
+    // Offline engines and web search start selected; web search is only eligible while the search engine is not
+    // challenging queries (the server marks it unavailable after a captcha).
+    ? eligible.filter(engine => engine.cost === "free" && (!engine.network || engine.id === "websearch")).map(engine => engine.id)
     : eligible.filter(engine => form.selection?.includes(engine.id)).map(engine => engine.id));
   const visibleRecommendations = $derived(recommendations?.entries ?? []);
   const inFlight = $derived(jobs.filter(active));
@@ -103,8 +105,6 @@
     if (!engine.available) return engine.reason || "Motor no disponible.";
     if (!recommendations) return "No se ha podido confirmar la entrada del catálogo.";
     if (!recommendations.adapters.includes(engine.id)) return "Sin entrada activa en este ámbito del catálogo.";
-    if ((engine.id === "phoneinfoga" || engine.id === "ignorant") && form.value.trim() && !form.value.trim().startsWith("+"))
-      return "Requiere número internacional con prefijo +.";
     return "";
   }
 
@@ -303,17 +303,16 @@
 
 <svelte:window onhashchange={syncHash} onpopstate={syncHash} />
 
-<div class="stats">
-  {#each cardLabels as card (card.key)}
-    {#snippet content()}
-      <span class="eyebrow">{card.label}</span>
-      <span class="num">{dashboard?.counts[card.key] ?? "—"}</span>
-      <span class="small">{card.caption}</span>
-    {/snippet}
-    {#if card.href}<a class="stat" href={card.href}>{@render content()}</a>
-    {:else}<button type="button" class="stat" onclick={openObservations}>{@render content()}</button>{/if}
-  {/each}
-</div>
+<section class="method" aria-label="Progreso metodológico">
+  {#if route && routeProgress?.total}
+    <progress value={routeProgress.completed.length} max={routeProgress.total} aria-label="Pasos completados"></progress>
+    <div class="method-line small">
+      <span>{routeProgress.completed.length}/{routeProgress.total} pasos · {Math.round(100 * routeProgress.completed.length / routeProgress.total)} %</span>
+      <span>Ruta metodológica para: <a href={`#/metodologia?route=${encodeURIComponent(route.id)}`}>{route.title}</a></span>
+    </div>
+  {:else if route && routeProgress}<p class="small">La ruta «{route.title}» no tiene pasos.</p>
+  {:else if progress}<p class="small">No hay ruta en este ámbito. <a href="#/metodologia">Consultar rutas</a></p>{/if}
+</section>
 
 {#each Object.entries(errors) as [section, message] (section)}
   <p class="notice error" role="alert">{section}: {message}</p>
@@ -365,7 +364,7 @@
       <label class="field">{form.kind === "phone" ? "Región de numeración (ISO, p. ej. ES)" : "Jurisdicción de la organización"}
         <input bind:value={form.context} disabled={submitting} maxlength={form.kind === "phone" ? 2 : 100} autocomplete="off" />
       </label>
-      {#if form.kind === "phone"}<p class="small">Necesaria para Phonenumbers si el número no empieza con +.</p>{/if}
+      {#if form.kind === "phone"}<p class="small">Si el número no empieza con + y la dejas vacía, se usa el país por defecto de Configuración.</p>{/if}
     </details>
   {/if}
   <hr />
@@ -436,6 +435,31 @@
 </section>
 </div>
 
+<section class="recent-section" aria-labelledby="investigation-recent">
+  <div class="sectionhead">
+    <h2 id="investigation-recent">Evidencias recientes</h2><a class="ghost action-link" href="#/evidencias">Ver todas →</a>
+  </div>
+  <nav class="counts" aria-label="Resumen de evidencias">
+    {#each cardLabels as card (card.key)}
+      {#snippet content()}{card.label} <strong>{dashboard?.counts[card.key] ?? "—"}</strong>{/snippet}
+      {#if card.href}<a href={card.href} title={card.caption}>{@render content()}</a>
+      {:else}<button type="button" title={card.caption} onclick={openObservations}>{@render content()}</button>{/if}
+    {/each}
+  </nav>
+  {#if dashboard?.recent.length}
+    <div class="recent">
+      {#each dashboard.recent as evidence (evidence.id)}
+        <a class="card recent-card" href={`#/evidencias?evidence=${evidence.id}`}>
+          <span class="badge" class:ok={evidence.state === "validated"} class:warn={evidence.state === "pending"}>{evidence.state === "validated" ? "Validada" : "Pendiente"}</span>
+          <h3>{evidence.title}</h3>
+          <p>{evidence.description}</p>
+          <time class="small" datetime={evidence.acquired_at}>{formatDate.format(new Date(evidence.acquired_at))}</time>
+        </a>
+      {/each}
+    </div>
+  {:else if dashboard}<p>No hay evidencias activas en este ámbito. <a href="#/evidencias?add=1">Añadir evidencia manual</a></p>{/if}
+</section>
+
 <details class="box recommendations" open>
   <summary class="sectionhead"><span><span class="eyebrow">Siguiente paso</span><h2>Recomendaciones web</h2></span><span class="badge">{scopeNames[formScope]} · {visibleRecommendations.length}</span></summary>
   <p class="small">No se ejecutan automáticamente. El nombre abre el sitio oficial; la consulta con el dato requiere previsualización y autorización.</p>
@@ -453,36 +477,7 @@
   {/if}
 </details>
 
-<section aria-labelledby="investigation-recent">
-  <div class="sectionhead">
-    <h2 id="investigation-recent">Evidencias recientes</h2><a class="ghost action-link" href="#/evidencias">Ver todas →</a>
-  </div>
-  {#if dashboard?.recent.length}
-    <div class="recent">
-      {#each dashboard.recent as evidence (evidence.id)}
-        <a class="card recent-card" href={`#/evidencias?evidence=${evidence.id}`}>
-          <span class="badge" class:ok={evidence.state === "validated"} class:warn={evidence.state === "pending"}>{evidence.state === "validated" ? "Validada" : "Pendiente"}</span>
-          <h3>{evidence.title}</h3>
-          <p>{evidence.description}</p>
-          <time class="small" datetime={evidence.acquired_at}>{formatDate.format(new Date(evidence.acquired_at))}</time>
-        </a>
-      {/each}
-    </div>
-  {:else if dashboard}<p>No hay evidencias activas en este ámbito. <a href="#/evidencias?add=1">Añadir evidencia manual</a></p>{/if}
-</section>
 
-<section class="box lower">
-  <div class="sectionhead"><h2>Progreso metodológico</h2>
-    <a class="ghost action-link" href={route ? `#/metodologia?route=${encodeURIComponent(route.id)}` : "#/metodologia"}>{route ? "Abrir ruta" : "Consultar rutas"}</a>
-  </div>
-  {#if route}
-    <h3>{route.title}</h3>
-    {#if routeProgress?.total}
-      <progress value={routeProgress.completed.length} max={routeProgress.total} aria-label="Pasos completados"></progress>
-      <span class="small">{routeProgress.completed.length}/{routeProgress.total} pasos · {Math.round(100 * routeProgress.completed.length / routeProgress.total)} %</span>
-    {:else if routeProgress}<p>La ruta no tiene pasos.</p>{/if}
-  {:else if progress}<p>No hay ruta en este ámbito.</p>{/if}
-</section>
 
 {#if statistics}
   <details class="box">
@@ -533,11 +528,6 @@
 </Modal>
 
 <style>
-  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-block: 0 20px; }
-  .stat { border: 0; border-radius: 0; text-align: left; letter-spacing: normal; }
-  .stat .num { display: block; }
-  button.stat:hover::before { background: var(--a); }
-  .stat .eyebrow { overflow-wrap: anywhere; }
   .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
   .engine { display: flex; align-items: start; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); }
   .unavailable { background: var(--frame-fill); }
@@ -560,17 +550,23 @@
   .tool-link.plain { color: var(--text); }
   summary { cursor: pointer; color: var(--b); padding-block: 10px; }
   .history-filter { max-width: 22rem; }
+  .method { margin-block: 0 22px; }
+  .method progress { margin: 0 0 6px; }
+  .method-line { display: flex; gap: 12px; flex-wrap: wrap; }
+  .recent-section { margin-block: 22px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; }
+  .counts :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 10px; border: 1px solid var(--edge); background: var(--soft);
+    color: var(--muted); font: 650 12px/1.4 var(--sans); letter-spacing: normal; text-decoration: none; cursor: pointer; }
+  .counts :is(a, button):hover { border-color: var(--b); color: var(--text); }
+  .counts strong { color: var(--b); }
   .recent { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .recent-card { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
   .recent-card h3 { margin-top: 8px; }
   .recent-card p { color: var(--muted); line-clamp: 3; -webkit-line-clamp: 3; -webkit-box-orient: vertical; display: -webkit-box; overflow: hidden; }
-  .lower { margin-top: 20px; }
-  .lower progress { margin-right: 8px; }
   .breakable { min-width: 0; overflow-wrap: anywhere; }
   dl { margin-block: 12px; }
   dt { color: var(--b); font-weight: 650; }
   dd { margin: 0 0 10px; }
   .table-wrap { overflow: auto; }
-  @media (max-width: 1060px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 690px) { .recent { grid-template-columns: minmax(0, 1fr); } .job { flex-wrap: wrap; } }
 </style>

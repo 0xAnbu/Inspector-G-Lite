@@ -265,6 +265,7 @@
   <div class="workspace">
     <div class="canvas" bind:this={canvas} aria-hidden="true"></div>
     <aside class="box sidebar" aria-label="Elementos del grafo">
+      <div class="sidebar-scroll">
       {#if !view}<p role="status">Cargando grafo…</p>
       {:else if !visibleNodes.length}<p>No hay nodos con estos filtros.</p>{/if}
       {#if selected}
@@ -285,11 +286,12 @@
         </section>
       {/if}
       <details open><summary>Nodos ({visibleNodes.length})</summary>
-        <ul>{#each visibleNodes as node (node.id)}<li><button type="button" aria-pressed={selectedId === node.id} onclick={() => select(node.id)}>{node.label} · {kindName(node.kind)}{node.hidden ? " · Oculto" : ""}</button></li>{/each}</ul>
+        <ul>{#each visibleNodes as node (node.id)}<li><button type="button" title={node.label} aria-pressed={selectedId === node.id} onclick={() => select(node.id)}>{node.label} · {kindName(node.kind)}{node.hidden ? " · Oculto" : ""}</button></li>{/each}</ul>
       </details>
       <details open><summary>Relaciones ({visibleEdges.length})</summary>
-        <ul>{#each visibleEdges as edge (edge.id)}<li><button type="button" aria-pressed={selectedId === edge.id} onclick={() => select(edge.id)}>{edge.label} · {graphStates[edge.state]}{edge.hidden ? " · Oculta" : ""}</button></li>{/each}</ul>
+        <ul>{#each visibleEdges as edge (edge.id)}<li><button type="button" title={edge.label} aria-pressed={selectedId === edge.id} onclick={() => select(edge.id)}>{edge.label} · {graphStates[edge.state]}{edge.hidden ? " · Oculta" : ""}</button></li>{/each}</ul>
       </details>
+      </div>
     </aside>
   </div>
   {#if view?.orphaned.length}
@@ -350,14 +352,19 @@
   .toolbar h2 { margin-right: auto; }
   .filters label, .editor, .editor label:not(.choice) { display: grid; gap: .4rem; }
   .filters label.choice, .choice { display: flex; align-items: center; gap: .45rem; }
-  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 24rem); gap: .75rem; }
-  .canvas { min-height: 28rem; border: 1px solid var(--line); border-radius: 12px; background: var(--control); }
-  .sidebar { max-height: 36rem; overflow: auto; }
-  .sidebar .selection { margin-bottom: 1rem; }
-  .sidebar button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+  /* Fixed-height workspace: the sidebar frame stays intact and only its inner list scrolls. */
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 22rem); gap: .75rem; height: min(36rem, 75vh); }
+  .canvas { min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--control); }
+  .sidebar { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-right: 8px; }
+  .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 10px; scrollbar-width: thin; }
+  .sidebar .selection { margin-bottom: 1rem; overflow-wrap: anywhere; }
+  .sidebar-scroll details ul { list-style: none; padding: 0; margin: .4rem 0 .8rem; }
+  .sidebar-scroll details li { margin-block: 3px; }
+  .sidebar-scroll details li button { display: block; width: 100%; min-height: 0; padding: 6px 9px; font-size: 12px; font-weight: 600; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: normal; }
   .error { color: var(--bad); }
   .zoom span { color: var(--muted); font-size: .85rem; }
   summary { cursor: pointer; }
   li { margin-block: .35rem; }
-  @media (max-width: 760px) { .workspace { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .workspace { grid-template-columns: 1fr; height: auto; } .canvas { height: 24rem; } .sidebar { max-height: 24rem; } }
 </style>

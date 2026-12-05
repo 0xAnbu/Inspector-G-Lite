@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fetchLocal, request } from "./api";
+  import { fetchLocal, json, request } from "./api";
   import KnowledgeCatalogControls from "./KnowledgeCatalogControls.svelte";
   import Modal from "../components/ui/Modal.svelte";
 
@@ -17,19 +17,58 @@
   let confirming = $state(false);
   let strategy = $state<"reject" | "copy" | "replace">("reject");
   let busy = $state(false);
-  type Secrets = { h8mail: Record<string, boolean>; ghunt: { configured: boolean } };
+  type Secrets = { h8mail: Record<string, boolean>; h8mail_default: string[]; ghunt: { configured: boolean } };
   let secrets = $state<Secrets>();
   let keyValues = $state<Record<string, string>>({});
   let ghuntMethod = $state("companion");
   let ghuntSecret = $state("");
-  const KEY_LABELS: Record<string, string> = {
-    hibp: "Have I Been Pwned", hunterio: "Hunter.io", emailrep: "EmailRep", intelx_key: "Intelligence X",
-    snusbase_token: "Snusbase (token)", snusbase_url: "Snusbase (URL)", dehashed_email: "DeHashed (correo)",
-    dehashed_key: "DeHashed (clave)", breachdirectory_user: "BreachDirectory (usuario)",
-    breachdirectory_pass: "BreachDirectory (contraseña)", weleakinfo_pub: "WeLeakInfo (pública)", weleakinfo_priv: "WeLeakInfo (privada)",
+  // How to obtain each h8mail key. Every key is optional; without them only the public Leak-Lookup key is used.
+  type KeyInfo = { label: string; cost: "Gratis" | "De pago"; steps: string[]; link: string };
+  const KEYS: Record<string, KeyInfo> = {
+    "leak-lookup_pub": { label: "Leak-Lookup · clave pública", cost: "Gratis", link: "https://leak-lookup.com",
+      steps: ["Viene incluida: es la clave pública de ejemplo que trae h8mail y se usa si no pones otra.",
+        "Solo devuelve el nombre de las filtraciones donde aparece el correo, no su contenido."] },
+    "leak-lookup_priv": { label: "Leak-Lookup · clave de tu cuenta", cost: "Gratis", link: "https://leak-lookup.com/account/register",
+      steps: ["Regístrate gratis en leak-lookup.com y confirma el correo.", "En tu cuenta (Account → API) copia la clave de API.",
+        "Pégala aquí. Con cuenta gratuita sigue mostrando solo nombres de filtraciones."] },
+    hunterio: { label: "Hunter.io", cost: "Gratis", link: "https://hunter.io/api-keys",
+      steps: ["Crea una cuenta gratuita en hunter.io.", "Abre «API» en tu cuenta (hunter.io/api-keys).",
+        "Copia la «API key» y pégala aquí. Encuentra otros correos del mismo dominio."] },
+    emailrep: { label: "EmailRep", cost: "Gratis", link: "https://emailrep.io/key",
+      steps: ["Pide una clave gratuita con el formulario de emailrep.io/key.", "Llega por correo (puede tardar).",
+        "Pégala aquí. Da la reputación del correo: antigüedad, filtraciones, perfiles."] },
+    intelx_key: { label: "Intelligence X", cost: "Gratis", link: "https://intelx.io/account?tab=developer",
+      steps: ["Regístrate gratis en intelx.io.", "Con la sesión iniciada abre intelx.io/account?tab=developer.",
+        "Copia tu «API Key» y pégala aquí. Las cuentas gratuitas devuelven pocos resultados."] },
+    hibp: { label: "Have I Been Pwned", cost: "De pago", link: "https://haveibeenpwned.com/API/Key",
+      steps: ["Requiere suscripción mensual.", "Cómprala en haveibeenpwned.com/API/Key y pega la clave aquí."] },
+    snusbase_token: { label: "Snusbase · token", cost: "De pago", link: "https://snusbase.com",
+      steps: ["Con una suscripción, copia tu token de API desde tu cuenta de snusbase.com."] },
+    snusbase_url: { label: "Snusbase · URL de la API", cost: "De pago", link: "https://snusbase.com",
+      steps: ["Solo si Snusbase te indica una URL de API distinta de la habitual; si no, déjalo vacío."] },
+    dehashed_email: { label: "DeHashed · correo de la cuenta", cost: "De pago", link: "https://dehashed.com",
+      steps: ["Escribe el correo con el que te registraste en DeHashed (requiere suscripción con API)."] },
+    dehashed_key: { label: "DeHashed · clave de API", cost: "De pago", link: "https://dehashed.com",
+      steps: ["En tu cuenta de DeHashed, sección API, copia la clave y pégala aquí."] },
+    breachdirectory_user: { label: "BreachDirectory · usuario", cost: "De pago", link: "https://breachdirectory.org",
+      steps: ["Usuario de tu cuenta de breachdirectory.org con acceso a la API."] },
+    breachdirectory_pass: { label: "BreachDirectory · contraseña", cost: "De pago", link: "https://breachdirectory.org",
+      steps: ["Contraseña de esa misma cuenta. Se guarda solo en la carpeta privada de datos."] },
   };
 
+  type Preferences = { maigret_top_sites: number; wmn_nsfw: boolean; phone_region: string };
+  let preferences = $state<Preferences>();
   async function loadSecrets() { secrets = await request<Secrets>("/api/credentials"); }
+  async function loadPreferences() { preferences = await request<Preferences>("/api/preferences"); }
+  async function savePreferences(event: SubmitEvent) {
+    event.preventDefault();
+    if (!preferences) return;
+    busy = true; error = "";
+    try {
+      preferences = await request<Preferences>("/api/preferences", json({ ...preferences, phone_region: preferences.phone_region.toUpperCase() }, "PUT"));
+      message = "Preferencias de los motores guardadas.";
+    } catch (e) { error = (e as Error).message; } finally { busy = false; }
+  }
   async function saveKeys(event: SubmitEvent) {
     event.preventDefault(); busy = true; error = "";
     try {
@@ -63,7 +102,7 @@
       health = await request<Health>("/api/health");
     } catch (e) { error = (e as Error).message; }
   }
-  onMount(() => { void load(); void loadSecrets(); });
+  onMount(() => { void load(); void loadSecrets(); void loadPreferences(); });
 
   async function recheck() {
     busy = true;
@@ -129,23 +168,55 @@
     </tbody>
   </table>
   <p class="small">Reparación: ejecuta <code>./inspector-g repair</code> en Linux o reconstruye la imagen con Docker Compose desde el anfitrión. Las credenciales se guardan sin cifrar, con permisos 0600, fuera del repositorio, y nunca se muestran.</p>
+  {#if preferences}
+    <form class="prefs" onsubmit={savePreferences}>
+      <h3>Preferencias de los motores</h3>
+      <p class="small">Sin lista de plataformas en el contexto, Sherlock revisa todos sus sitios y Maigret los N más populares.</p>
+      <div class="prefs-grid">
+        <label class="field">Sitios que revisa Maigret
+          <input type="number" min="50" max="3000" step="50" required bind:value={preferences.maigret_top_sites} />
+          <span class="small">Más sitios, más resultados y más lento (50–3000).</span></label>
+        <label class="field">País por defecto de los teléfonos
+          <input required pattern={"[A-Za-z]{2}"} maxlength="2" bind:value={preferences.phone_region} />
+          <span class="small">Para números sin prefijo internacional (ES, MX, AR…).</span></label>
+        <label class="choice nsfw"><input type="checkbox" bind:checked={preferences.wmn_nsfw} /> Incluir sitios para adultos en WhatsMyName</label>
+      </div>
+      <button class="primary" disabled={busy}>Guardar preferencias</button>
+    </form>
+  {/if}
   {#if secrets}
   <div class="credentials">
     <form class="cred" onsubmit={saveKeys}>
       <h3>h8mail · claves de API (opcionales) <span class="badge">{Object.values(secrets.h8mail).filter(Boolean).length} configuradas</span></h3>
       <p class="small">De los resultados solo se guardan los nombres de las fuentes de filtración; nunca contraseñas ni hashes.</p>
-      <details><summary>Configurar claves</summary><div class="keys">
-      {#each Object.entries(KEY_LABELS) as [key, label] (key)}
-        <label class="field">{label} {#if secrets.h8mail[key]}<span class="badge ok">Configurada</span>{/if}
-          <span class="row inline"><input type="password" autocomplete="off" bind:value={keyValues[key]} placeholder={secrets.h8mail[key] ? "Sustituir valor" : "Sin configurar"} />
-          {#if secrets.h8mail[key]}<button type="button" class="ghost danger" onclick={() => removeKey(key)}>Eliminar</button>{/if}</span></label>
+      <div class="keys">
+      {#each Object.entries(KEYS) as [key, info] (key)}
+        {@const builtIn = !secrets.h8mail[key] && secrets.h8mail_default.includes(key)}
+        <details class="key">
+          <summary>{info.label} <span class={`badge ${info.cost === "Gratis" ? "" : "warn"}`}>{info.cost}</span>
+            {#if secrets.h8mail[key]}<span class="badge ok">Configurada</span>{:else if builtIn}<span class="badge ok">Incluida</span>{/if}</summary>
+          <ol class="steps">{#each info.steps as step, index (index)}<li>{step}</li>{/each}</ol>
+          <a class="small" href={info.link} target="_blank" rel="noopener noreferrer">{info.link.replace("https://", "")} ↗</a>
+          <label class="field">Valor
+            <span class="row inline"><input type="password" autocomplete="off" bind:value={keyValues[key]} placeholder={secrets.h8mail[key] ? "Sustituir valor" : builtIn ? "Usando la clave incluida" : "Sin configurar"} />
+            {#if secrets.h8mail[key]}<button type="button" class="ghost danger" onclick={() => removeKey(key)}>Eliminar</button>{/if}</span></label>
+        </details>
       {/each}
       </div>
-      <button class="primary" disabled={busy}>Guardar claves</button></details>
+      <button class="primary" disabled={busy}>Guardar claves</button>
     </form>
     <form class="cred" onsubmit={ghuntLogin}>
       <h3>GHunt · sesión de Google {#if secrets.ghunt.configured}<span class="badge ok">Configurada</span>{:else}<span class="badge warn">Sin configurar</span>{/if}</h3>
-      <p class="small">Usa la extensión GHunt Companion o un token propio. El valor se guarda solo en la carpeta privada de datos.</p>
+      <p class="small">Usa una cuenta de Google secundaria. El valor se guarda solo en la carpeta privada de datos.</p>
+      <details class="key"><summary>Cómo obtener la credencial</summary>
+        <ol class="steps">
+          <li>En Chrome o Firefox instala la extensión «GHunt Companion».</li>
+          <li>Inicia sesión en Google con la cuenta que vayas a usar (mejor una secundaria).</li>
+          <li>Abre la extensión y elige el método 2 («base64»): copia el texto que genera.</li>
+          <li>Aquí deja el método «Texto codificado de GHunt Companion», pega el texto y pulsa «Configurar GHunt».</li>
+        </ol>
+        <a class="small" href="https://github.com/mxrch/ghunt_companion" target="_blank" rel="noopener noreferrer">github.com/mxrch/ghunt_companion ↗</a>
+      </details>
       <label class="field">Método
         <select bind:value={ghuntMethod}><option value="companion">Texto codificado de GHunt Companion</option><option value="oauth">Token OAuth</option><option value="master">Master token</option></select></label>
       <label class="field">Credencial<textarea bind:value={ghuntSecret} required minlength="8" autocomplete="off"></textarea></label>
@@ -207,7 +278,15 @@
 
 <style>
   .credentials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 18px; align-items: start; }
-  .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin: 14px 0; }
+  .prefs { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+  .prefs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 12px 18px; align-items: start; margin: 12px 0; }
+  .nsfw { align-self: center; }
+  .keys { display: grid; gap: 6px; margin: 14px 0; }
+  .key { border: 1px solid var(--line); padding: 8px 12px; }
+  .key[open] { border-color: var(--edge); }
+  .key > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; font-size: 13px; }
+  .steps { margin: 10px 0 6px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .key .field { margin-top: 10px; }
   .files { margin-top: 14px; }
   .file-button { position: relative; display: inline-flex; align-items: center; min-height: var(--control-h); padding: 10px 16px; border: 1px solid var(--edge); background: var(--soft); color: var(--b); font: 650 13px/1.25 var(--sans); cursor: pointer; border-radius: var(--radius); }
   .file-button:hover, .file-button:focus-within { border-color: var(--b); }

@@ -23,7 +23,7 @@ Geography = Literal["global", "spain", "us_only", "restricted"]
 InputType = Literal["alias", "name", "email", "phone", "domain", "file", "image", "company_name", "ip", "company_registry", "url", "location"]
 # Tool categories: the investigable data types plus "utility", which only groups tools and is never investigated.
 ToolType = Literal[InputType, "utility"]
-Adapter = Literal["sherlock", "maigret", "spiderfoot", "exiftool", "phonenumbers", "holehe", "ghunt", "h8mail", "phoneinfoga", "ignorant", "maltego"]
+Adapter = Literal["sherlock", "maigret", "spiderfoot", "exiftool", "phonenumbers", "holehe", "ghunt", "h8mail", "phoneinfoga", "ignorant", "maltego", "whatsmyname", "leaks", "websearch"]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$")]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
 Text = Annotated[str, StringConstraints(max_length=60_000)]

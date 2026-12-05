@@ -41,7 +41,7 @@ export type Statistics = {
   tools: { scope: Scope; tool_id: string; tool_name: string; tool_version: string | null;
     active_evidence: number; validated_evidence: number; reports: number; executions: number }[];
 };
-export const adapters = ["sherlock", "maigret", "spiderfoot", "exiftool", "phonenumbers", "holehe", "ghunt", "h8mail", "phoneinfoga", "ignorant", "maltego"];
+export const adapters = ["sherlock", "maigret", "spiderfoot", "exiftool", "phonenumbers", "holehe", "ghunt", "h8mail", "phoneinfoga", "ignorant", "maltego", "whatsmyname", "leaks", "websearch"];
 
 export function blankTool(): ToolFields {
   return { name: "", aliases: [], description: "", url: null, url_note: "", favorite: false, hidden: false,

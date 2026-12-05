@@ -10,7 +10,8 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
-from urllib.parse import quote
+from time import monotonic
+from urllib.parse import quote, urlsplit
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import engines
@@ -70,7 +71,11 @@ TOOL_ERRORS = {
     'file': 'El archivo original no está disponible o no coincide con su huella.',
     'persistence': 'No se pudo guardar el resultado en el expediente.',
     'credentials': 'Faltan las credenciales del motor; configúralas en Herramientas locales.',
+    'blocked': 'El buscador pidió verificación (captcha) o limitó las consultas; no se reintenta. '
+               'Búsqueda web vuelve a estar disponible en 30 minutos.',
 }
+# After a search engine challenge, web search is not offered again for this long (never bypassed).
+SEARCH_COOLDOWN = 30 * 60
 ToolKey = Annotated[str, StringConstraints(pattern=r'^[a-z][a-z0-9_-]{0,40}$')]
 
 
@@ -120,12 +125,14 @@ def _view(row: sqlite3.Row) -> dict:
 class Runner:
     def __init__(self, db: Database, sandbox: Sandbox, ingest: Callable,
                  tool_ids: Callable[[Scope, list[str]], dict[str, str]],
-                 concurrency: int = 2, credentials=None):
+                 concurrency: int = 2, credentials=None, preferences=None):
         self.db = db
         self.sandbox = sandbox
         self.ingest = ingest
         self.tool_ids = tool_ids
         self.credentials = credentials
+        self.preferences = preferences
+        self.search_blocked_until = 0.0
         self.concurrency = concurrency
         self.events: dict[str, Event] = {}
         self.executor = ThreadPoolExecutor(concurrency, thread_name_prefix='ig-engine')
@@ -175,7 +182,13 @@ class Runner:
                 path.unlink(missing_ok=True)
                 raise
 
+    def search_blocked(self) -> bool:
+        return monotonic() < self.search_blocked_until
+
     def submit(self, case_id: str, payload: Batch):
+        if payload.kind == 'phone' and not payload.context and not payload.value.strip().startswith('+') and self.preferences:
+            # A number without international prefix uses the default region from Configuración.
+            payload = payload.model_copy(update={'context': self.preferences.get().phone_region})
         value = valid_input(payload.kind, payload.scope, payload.value, payload.context)
         selected = sorted(set(payload.tool_ids))
         tools = self.tool_ids(payload.scope, selected)
@@ -204,8 +217,8 @@ class Runner:
                         raise HTTPException(422, 'Selecciona un archivo autorizado de este expediente y del formato indicado.')
                 if 'ghunt' in selected and not (self.credentials and self.credentials.ghunt_ready()):
                     raise HTTPException(409, 'Configura las credenciales de GHunt en Configuración → Herramientas locales.')
-                if {'phoneinfoga', 'ignorant'} & set(selected) and not value.startswith('+'):
-                    raise HTTPException(422, 'PhoneInfoga necesita el número en formato internacional (+).')
+                if 'websearch' in selected and self.search_blocked():
+                    raise HTTPException(409, TOOL_ERRORS['blocked'])
                 available = {row['id']: row for row in self.declarations if row['available']}
                 for adapter in selected:
                     engine = available.get(adapter)
@@ -261,13 +274,22 @@ class Runner:
                     self._finish(conn, job, 'failed', 'file')
                 return
             result = engines.run(row['adapter_id'], self.sandbox, row['input'], json.loads(row['params'])['context'],
-                                 cancel, file=private, credentials=self.credentials)
+                                 cancel, file=private, credentials=self.credentials,
+                                 preferences=self.preferences.get() if self.preferences else None)
+            if row['adapter_id'] == 'websearch' and engines.web_results(result)[2]:
+                self.search_blocked_until = monotonic() + SEARCH_COOLDOWN
+                with self.db.transaction() as conn:
+                    self._finish(conn, job, 'failed', 'blocked')
+                return
             facts, negative = self._facts(row, file, result)
             with self.db.transaction() as conn:
                 cause = (('interrupted' if self.closed else 'cancelled') if cancel.is_set() else
                          result.state if result.state != 'exited' else 'exit_status' if result.code and not negative else None)
                 if facts:
                     for number, fact in enumerate(facts):
+                        if row['input_file'] is None:
+                            # The starting datum shown in the evidence detail ("Dato de partida").
+                            fact['data'] = {**fact['data'], 'query': {'kind': row['kind'], 'value': row['input']}}
                         self.ingest(conn, case_id=row['case_id'], scope=row['scope'], tool_id=row['tool_id'],
                                     tool_name=row['tool_name'], tool_version=row['tool_version'], execution_id=job,
                                     event_id=f'{job}:{number}', **fact)
@@ -298,6 +320,30 @@ class Runner:
                                     'No acredita la identidad del titular.',
                      'url': item['url'], 'source': item['site'],
                      'data': {'fact_type': 'profile_reference', 'resource_id': item['url']}, 'original': item}
+                    for item in found], negative
+        if engine == 'whatsmyname':
+            found, negative = engines.wmn_profiles(result)
+            return [{'kind': 'profile', 'title': f'Perfil público en {item["site"]}',
+                     'description': 'WhatsMyName encontró una referencia pública para el alias consultado. '
+                                    'No acredita la identidad del titular.',
+                     'url': item['url'], 'source': item['site'],
+                     'data': {'fact_type': 'profile_reference', 'resource_id': item['url']}, 'original': item}
+                    for item in found], negative
+        if engine == 'leaks':
+            found, negative = engines.leak_sources(result)
+            return [{'kind': 'exposure', 'title': f'Exposición en filtración: {item["name"]}',
+                     'description': f'{" y ".join(item["via"])} indica que el correo consultado aparece en esta filtración'
+                                    + (f' ({item["date"]})' if item['date'] else '') + '. No se recuperan contraseñas '
+                                    'ni datos expuestos.', 'url': None, 'source': item['name'],
+                     'data': {'fact_type': 'breach_exposure', 'resource_id': f'{row["input"]}|{item["name"]}'},
+                     'original': item} for item in found], negative
+        if engine == 'websearch':
+            found, negative, _ = engines.web_results(result)
+            return [{'kind': 'mention', 'title': item['title'] or f'Mención en {urlsplit(item["url"]).hostname}',
+                     'description': (item['snippet'] or 'Página que menciona el dato consultado.')
+                                    + ' Coincidencia textual: no acredita relación con la persona.',
+                     'url': item['url'], 'source': urlsplit(item['url']).hostname or 'Búsqueda web',
+                     'data': {'fact_type': 'web_mention', 'resource_id': item['url']}, 'original': item}
                     for item in found], negative
         if engine in ('holehe', 'ignorant'):
             found, negative = engines.accounts(result)
@@ -358,7 +404,10 @@ class Runner:
 
         @api.get('/engines')
         def inventory():
-            return {'engines': self.declarations, 'isolation_error': self.sandbox.error, 'parallelism': self.concurrency}
+            rows = [{**row, 'available': False, 'reason': TOOL_ERRORS['blocked']}
+                    if row['id'] == 'websearch' and row['available'] and self.search_blocked() else row
+                    for row in self.declarations]
+            return {'engines': rows, 'isolation_error': self.sandbox.error, 'parallelism': self.concurrency}
 
         @api.post('/engines/recheck')
         def recheck():

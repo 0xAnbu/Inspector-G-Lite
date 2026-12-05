@@ -22,6 +22,10 @@ PHONE_SHA = {
     'aarch64': 'bc8ed51e3e20fe4b82999aac16a7925f783562346563ba4b26e33c90434cd58b',
 }
 ENGINES = REPO_ROOT / '.tools' / 'lite'
+# WhatsMyName site list (CC BY-SA 4.0), pinned to a commit and its SHA-256.
+WMN_COMMIT = 'abcb19d6809f0e963e353819c571133b45b6a106'
+WMN_SHA = 'a8b8385bee4b4c79f1fcdd458749ec89ba9d8dab94230353d09020b90b436324'
+WMN_DATA = ENGINES / f'whatsmyname-{WMN_COMMIT[:7]}' / 'wmn-data.json'
 # Python engines are installed from their official PyPI release into private virtual environments.
 PYPI = {'sherlock': ('sherlock-project', '0.16.0'), 'maigret': ('maigret', '0.6.7'), 'holehe': ('holehe', '1.61'),
         'ghunt': ('ghunt', '2.3.4'), 'h8mail': ('h8mail', '2.5.6'), 'ignorant': ('ignorant', '1.2')}
@@ -116,18 +120,35 @@ def install(tool: str, *, repair: bool) -> None:
             raise
 
 
+def install_wmn(*, repair: bool) -> None:
+    if WMN_DATA.is_file() and not repair:
+        return
+    url = f'https://raw.githubusercontent.com/WebBreacher/WhatsMyName/{WMN_COMMIT}/wmn-data.json'
+    with urlopen(url, timeout=30) as reply:
+        content = reply.read(20 * 1024 * 1024)
+    if hashlib.sha256(content).hexdigest() != WMN_SHA:
+        raise ValueError('El archivo descargado no coincide con la huella fijada.')
+    WMN_DATA.parent.mkdir(parents=True, exist_ok=True)
+    staged = WMN_DATA.with_suffix('.tmp')
+    staged.write_bytes(content)
+    os.replace(staged, WMN_DATA)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description='Instala los motores locales fijados de Inspector-G.')
-    parser.add_argument('tool', nargs='?', choices=('exiftool', 'phoneinfoga', *PYPI))
+    parser.add_argument('tool', nargs='?', choices=('exiftool', 'phoneinfoga', 'whatsmyname', *PYPI))
     parser.add_argument('--repair', action='store_true')
     args = parser.parse_args()
     ENGINES.mkdir(parents=True, mode=0o700, exist_ok=True)
     failed = False
     with (ENGINES / '.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for tool in (args.tool,) if args.tool else ('exiftool', 'phoneinfoga', *PYPI):
+        for tool in (args.tool,) if args.tool else ('exiftool', 'phoneinfoga', 'whatsmyname', *PYPI):
             try:
-                (install_venv if tool in PYPI else install)(tool, repair=args.repair)
+                if tool == 'whatsmyname':
+                    install_wmn(repair=args.repair)
+                else:
+                    (install_venv if tool in PYPI else install)(tool, repair=args.repair)
                 print(f'{tool}: versión fijada instalada.')
             except (OSError, ValueError, tarfile.TarError, __import__('subprocess').CalledProcessError) as error:
                 print(f'{tool}: no se pudo instalar ({error}).', file=sys.stderr)

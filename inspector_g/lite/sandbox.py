@@ -51,7 +51,8 @@ class Sandbox:
     def run(self, args: Sequence[str], *, binds: Mapping[Path, str] | None = None,
             cancel: Event | None = None, timeout: int = 20, maximum: int = 2 * 1024 * 1024,
             address_space: int = 512 * 1024 * 1024, network: bool = False,
-            writable: Mapping[Path, str] | None = None, stdin: bytes | None = None) -> Result:
+            writable: Mapping[Path, str] | None = None, stdin: bytes | None = None, files: int = 64,
+            processes: int = 256, data_limit: int = 256 * 1024 * 1024) -> Result:
         command = [str(BWRAP), '--unshare-all', '--unshare-user', '--disable-userns',
                    '--die-with-parent', '--new-session',
                    '--cap-drop', 'ALL', '--clearenv', '--setenv', 'PATH', '/usr/bin', '--setenv', 'HOME', '/tmp',
@@ -76,8 +77,8 @@ class Sandbox:
             command += ['--ro-bind', str(source), target]
         for source, target in (writable or {}).items():
             command += ['--bind', str(source), target]
-        command += ['--', str(PRLIMIT), '--core=0', f'--as={address_space}', '--data=268435456',
-                    '--nproc=256', '--nofile=64',
+        command += ['--', str(PRLIMIT), '--core=0', f'--as={address_space}', f'--data={data_limit}',
+                    f'--nproc={processes}', f'--nofile={files}',
                     f'--cpu={timeout + 1}', f'--fsize={maximum}', '--', *args]
         if cancel is not None and cancel.is_set():
             return Result(b'', b'', 'cancelled', -1)

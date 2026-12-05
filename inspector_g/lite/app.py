@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from . import cases, evidence, execution, graph, investigation, knowledge, portability, reports, statistics
 from .db import Database, REPO_ROOT, Scope
 from .credentials import Credentials
+from .preferences import Preferences
 from .sandbox import Sandbox
 
 SAFE_METHODS = frozenset(('GET', 'HEAD', 'OPTIONS'))
@@ -42,7 +43,9 @@ def create_app(data_dir: Path, *, frontend: Path | None = None, port: int = 8765
         return available
 
     secrets = Credentials(db.root)
-    runner = execution.Runner(db, sandbox, evidence.ingest, tool_ids, concurrency, credentials=secrets)
+    preferences = Preferences(db.root)
+    runner = execution.Runner(db, sandbox, evidence.ingest, tool_ids, concurrency, credentials=secrets,
+                              preferences=preferences)
 
     def ghunt_login(home: Path, method: str, secret: str) -> None:
         from .engines import PYTHON_SPACE, _binary
@@ -107,6 +110,7 @@ def create_app(data_dir: Path, *, frontend: Path | None = None, port: int = 8765
     app.include_router(investigation.router(db, library))
     app.include_router(runner.router())
     app.include_router(secrets.router(ghunt_login))
+    app.include_router(preferences.router())
 
     @app.get('/api/health')
     def health():

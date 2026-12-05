@@ -1,6 +1,7 @@
 <script lang="ts">
   import { confirmAction } from "./confirm.svelte";
   import { request, json, type Scope } from "./api";
+  import { types } from "./knowledge";
   import { describe, evidencePath, isRaster, kindName, kinds, methods, stamp, stateClass, states,
            type EvidenceDetail, type EvidenceRow, type EvidenceState } from "./evidence";
 
@@ -114,6 +115,15 @@
     for (const file of files) uploads.append("files", file);
     return mutate(async () => onupdate(await request<EvidenceDetail>(path("/attachments"), {method: "POST", body: uploads})), false);
   }
+  // Starting data of the executions that produced this evidence (manual evidence has none).
+  const queries = $derived.by(() => {
+    const seen = new Map<string, { kind: string; value: string }>();
+    for (const observation of item.observations) {
+      const query = (observation.data as { query?: { kind?: unknown; value?: unknown } }).query;
+      if (typeof query?.kind === "string" && typeof query.value === "string") seen.set(`${query.kind}\u0000${query.value}`, { kind: query.kind, value: query.value });
+    }
+    return [...seen.values()];
+  });
 </script>
 
 <div class="summary">
@@ -124,6 +134,9 @@
 {#if item.notice}<p class="notice" role="status">{item.notice}</p>{/if}
 <p class="description">{item.description}</p>
 <dl>
+  {#each queries as query (query.kind + query.value)}
+    <dt>Dato de partida ({(types[query.kind as keyof typeof types] ?? query.kind).toLowerCase()})</dt><dd class="query">{query.value}</dd>
+  {/each}
   <dt>URL de la fuente</dt><dd>{#if item.url}<a href={item.url} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{item.url}</a>{:else}Sin URL{/if}</dd>
   <dt>Procedencia</dt><dd>{item.source || "Desconocida"}</dd>
   <dt>Adquisición</dt><dd>{stamp(item.acquired_at)}</dd>
